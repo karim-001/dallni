@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}دلّني — اعرف مين فاتح دلوقتي{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <span class="hero__kicker">{% include "partials/icons.html" with name="pin" %}دليل محلات بلدك</span>
+  <h1 class="hero__title">اعرف مين فاتح دلوقتي، ووصل للي محتاجه في دقيقة</h1>
+  <p class="hero__sub">صيدليات، مطاعم، سوبر ماركت، مخابز، كافيهات وصنايعية — كلهم في مكان واحد، بمواعيدهم وأرقامهم.</p>
+
+  <form class="search" method="get" action="{% url 'home' %}" role="search">
+    <div class="search__box">
+      <span class="search__icon">{% include "partials/icons.html" with name="search" %}</span>
+      <input class="search__input" type="search" name="q" value="{{ query }}"
+             placeholder="دوّر على محل أو منتج" aria-label="ابحث عن محل أو منتج">
+    </div>
+    {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+    {% if open_only %}<input type="hidden" name="open" value="1">{% endif %}
+    <button class="btn btn--primary search__btn" type="submit">دوّر</button>
+  </form>
+
+  <div class="stats">
+    <span class="stat"><strong>{{ shop_count }}</strong> محل مسجّل</span>
+    <span class="stat"><strong>{{ verified_count }}</strong> محل موثّق</span>
+  </div>
+  <p class="stats-note">المواعيد بتتحدّث من أصحاب المحلات</p>
+</section>
+
+<nav class="chips" aria-label="فلترة المحلات حسب النوع">
+  {% for chip in chips %}
+    <a class="chip{% if chip.active %} chip--active{% endif %}" href="{{ chip.url }}"
+       {% if chip.active %}aria-current="true"{% endif %}>{{ chip.label }}</a>
+  {% endfor %}
+</nav>
+
+<div class="filters">
+  <a class="toggle{% if open_only %} toggle--on{% endif %}" href="{{ open_toggle_url }}"
+     aria-pressed="{{ open_only|yesno:'true,false' }}">
+    <span class="toggle__dot"></span>مفتوح دلوقتي
+  </a>
+  <span class="result-count">{{ cards|length }} نتيجة</span>
+</div>
+
+{% if cards %}
+  <ul class="shop-list">
+    {% for card in cards %}
+      {% include "partials/shop_card.html" with shop=card.shop state=card.state %}
+    {% endfor %}
+  </ul>
+{% else %}
+  <div class="empty">
+    <div class="empty__icon">{% include "partials/icons.html" with name="search" %}</div>
+    <p class="empty__title">مفيش نتايج بالفلتر ده</p>
+    <p class="empty__text">جرّب كلمة تانية، أو شيل الفلاتر وشوف كل المحلات.</p>
+    <a class="btn btn--ghost" href="{% url 'home' %}">شوف كل المحلات</a>
+  </div>
+{% endif %}
+
+<section class="cta">
+  <h2 class="cta__title">عندك محل أو ورشة؟</h2>
+  <p class="cta__text">اعمل صفحة لمحلك في دقايق، وحدّد مواعيدك ومنتجاتك وأسعارك، والناس تلاقيك.</p>
+  {% if user.is_authenticated %}
+    <a class="btn btn--primary" href="{% url 'my_shop' %}">افتح صفحة متجري</a>
+  {% else %}
+    <a class="btn btn--primary" href="{% url 'signup' %}">سجّل متجرك مجانًا</a>
+  {% endif %}
+</section>
+{% endblock %}

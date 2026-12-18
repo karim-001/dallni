@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}حذف منتج — دلّني{% endblock %}
+
+{% block content %}
+<a class="backlink" href="{% url 'my_shop' %}">{% include "partials/icons.html" with name="back" %}رجوع لمتجري</a>
+
+<div class="page-head">
+  <h1 class="page-head__title">تحذف "{{ product.name }}"؟</h1>
+  <p class="page-head__sub">المنتج هيتشال من صفحة المحل. الخطوة دي مش بترجع.</p>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  <div class="form-actions">
+    <button class="btn btn--danger" type="submit">أيوه، احذف المنتج</button>
+    <a class="btn btn--ghost" href="{% url 'my_shop' %}">إلغاء</a>
+  </div>
+</form>
+{% endblock %}

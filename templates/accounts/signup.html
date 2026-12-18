@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}حساب جديد — دلّني{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="page-head">
+    <h1 class="page-head__title">اعمل حسابك</h1>
+    <p class="page-head__sub">رقم موبايل وكلمة سر، وبعدها تعمل صفحة متجرك في دقايق.</p>
+  </div>
+
+  <form method="post" class="card auth-card" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+    {% endif %}
+    {% for field in form %}
+      <div class="field{% if field.errors %} field--error{% endif %}">
+        <label class="field__label" for="{{ field.id_for_label }}">
+          {{ field.label }}{% if field.field.required %}<span class="req">*</span>{% endif %}
+        </label>
+        {{ field }}
+        {% if field.help_text %}<p class="field__hint">{{ field.help_text }}</p>{% endif %}
+        {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+      </div>
+    {% endfor %}
+    <div class="form-actions">
+      <button class="btn btn--primary btn--block" type="submit">اعمل الحساب</button>
+    </div>
+  </form>
+
+  <p class="auth-switch">عندك حساب بالفعل؟ <a href="{% url 'login' %}">سجّل دخول</a></p>
+</div>
+{% endblock %}

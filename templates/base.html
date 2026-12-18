@@ -1,0 +1,65 @@
+{% load static %}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0FB981">
+  <meta name="description" content="دلّني — دليل محلات وخدمات بلدك: صيدليات، مطاعم، سوبر ماركت، مخابز، كافيهات وصنايعية، بمواعيدهم وأرقامهم.">
+  <title>{% block title %}دلّني — دليل محلات بلدك{% endblock %}</title>
+  <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+  <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
+
+  <header class="topbar">
+    <div class="wrap topbar__inner">
+      <a class="brand" href="{% url 'home' %}" aria-label="دلّني - الصفحة الرئيسية">
+        <span class="brand__mark">{% include "partials/logo.svg" %}</span>
+        <span>دلّني</span>
+      </a>
+      <nav class="topbar__nav" aria-label="التنقل الرئيسي">
+        <a class="navlink{% if request.resolver_match.url_name == 'home' %} navlink--active{% endif %}" href="{% url 'home' %}">الرئيسية</a>
+        <a class="navlink{% if request.resolver_match.url_name == 'notices' %} navlink--active{% endif %}" href="{% url 'notices' %}">الإعلانات</a>
+        {% if user.is_authenticated %}
+          <a class="navlink{% if request.resolver_match.url_name == 'my_shop' %} navlink--active{% endif %}" href="{% url 'my_shop' %}">متجري</a>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="navlink" type="submit">خروج</button>
+          </form>
+        {% else %}
+          <a class="navlink" href="{% url 'login' %}">دخول</a>
+          <a class="btn btn--primary btn--sm" href="{% url 'signup' %}">سجّل متجرك</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  {% if messages %}
+    <div class="wrap">
+      <ul class="flash">
+        {% for message in messages %}
+          <li class="flash__item flash__item--{{ message.tags }}">{{ message }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <main id="main" class="wrap">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap site-footer__inner">
+      <p><strong>دلّني</strong> — دليل محلات وخدمات بلدك. المحلات بتكتب بياناتها بنفسها، والإدارة بتراجع التوثيق.</p>
+      <div class="site-footer__links">
+        <a href="{% url 'home' %}">الرئيسية</a>
+        <a href="{% url 'notices' %}">لوحة الإعلانات</a>
+        <a href="{% url 'signup' %}">سجّل متجرك</a>
+        <a href="{% url 'login' %}">دخول أصحاب المحلات</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

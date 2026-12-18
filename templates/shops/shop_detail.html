@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% load dallni %}
+{% block title %}{{ shop.name }} — دلّني{% endblock %}
+
+{% block content %}
+<a class="backlink" href="{% url 'home' %}">{% include "partials/icons.html" with name="back" %}رجوع للبحث</a>
+
+<article class="card detail-hero">
+  <div class="detail-hero__head">
+    <div>
+      <h1 class="detail-hero__name">{{ shop.name }}</h1>
+      <div class="detail-hero__meta">
+        <span class="tag">{{ shop.get_category_display }}</span>
+        {% if shop.is_verified %}
+          <span class="badge badge--verified">{% include "partials/icons.html" with name="check" %}موثّق</span>
+        {% else %}
+          <span class="badge badge--pending">قيد المراجعة</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <p class="status {% if state.is_open %}status--open{% else %}status--closed{% endif %}">
+    <span class="status__dot"></span>
+    {{ state.label }}
+    <span class="status__detail">· {{ state.detail }}</span>
+  </p>
+
+  {% if shop.description %}
+    <p class="detail-hero__desc">{{ shop.description }}</p>
+  {% endif %}
+
+  <div class="detail-actions">
+    <a class="btn btn--primary" href="{{ shop.tel_link }}">
+      {% include "partials/icons.html" with name="phone" %}اتصل بالمحل
+    </a>
+    <a class="btn btn--whatsapp" href="{{ shop.whatsapp_link }}" target="_blank" rel="noopener">
+      {% include "partials/icons.html" with name="whatsapp" %}واتساب
+    </a>
+  </div>
+</article>
+
+<section class="section">
+  <div class="section__head"><h2 class="section__title">بيانات المحل</h2></div>
+  <div class="card" style="padding: 4px 16px;">
+    <div class="info-list">
+      <div class="info">
+        <span class="info__icon">{% include "partials/icons.html" with name="phone" %}</span>
+        <div>
+          <div class="info__label">التليفون</div>
+          <div class="info__value phone-number"><a href="{{ shop.tel_link }}">{{ shop.phone }}</a></div>
+        </div>
+      </div>
+      {% if shop.whatsapp %}
+      <div class="info">
+        <span class="info__icon">{% include "partials/icons.html" with name="whatsapp" %}</span>
+        <div>
+          <div class="info__label">واتساب</div>
+          <div class="info__value phone-number"><a href="{{ shop.whatsapp_link }}" target="_blank" rel="noopener">{{ shop.whatsapp }}</a></div>
+        </div>
+      </div>
+      {% endif %}
+      <div class="info">
+        <span class="info__icon">{% include "partials/icons.html" with name="pin" %}</span>
+        <div>
+          <div class="info__label">العنوان</div>
+          <div class="info__value">{{ shop.address }}</div>
+        </div>
+      </div>
+      <div class="info">
+        <span class="info__icon">{% include "partials/icons.html" with name="clock" %}</span>
+        <div>
+          <div class="info__label">الحالة دلوقتي</div>
+          <div class="info__value">{{ state.label }} — {{ state.detail }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section__head"><h2 class="section__title">مواعيد العمل</h2></div>
+  <div class="card" style="padding: 6px 8px;">
+    <div class="hours">
+      {% for weekday, day_name, row in hours %}
+        <div class="hours__row{% if weekday == today %} hours__row--today{% endif %}">
+          <span class="hours__day">{{ day_name }}{% if weekday == today %}<span class="hours__today-badge">النهاردة</span>{% endif %}</span>
+          {% if row and not row.is_closed and row.open_time and row.close_time %}
+            <span class="hours__time">{{ row.open_time|clock }} – {{ row.close_time|clock }}</span>
+          {% else %}
+            <span class="hours__closed">مقفول</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section__head">
+    <h2 class="section__title">المنتجات والأسعار</h2>
+    {% if products %}<span class="small muted">{{ products|length }} منتج</span>{% endif %}
+  </div>
+  <div class="card" style="padding: 6px 16px;">
+    {% if products %}
+      <div class="products">
+        {% for product in products %}
+          <div class="product">
+            <div>
+              <div class="product__name">{{ product.name }}</div>
+              {% if product.note %}<div class="product__note">{{ product.note }}</div>{% endif %}
+            </div>
+            <div class="product__price">{{ product.price|money }} <span>ج.م</span></div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted" style="padding: 14px 0;">صاحب المحل لسه مضافش منتجات.</p>
+    {% endif %}
+    <p class="updated-line">آخر تحديث: {{ shop.updated_at|ar_datetime }}</p>
+  </div>
+</section>
+{% endblock %}

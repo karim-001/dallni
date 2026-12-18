@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{% if is_new %}افتح صفحة متجرك{% else %}تعديل بيانات المحل{% endif %} — دلّني{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1 class="page-head__title">{% if is_new %}افتح صفحة متجرك{% else %}تعديل بيانات المحل{% endif %}</h1>
+  <p class="page-head__sub">
+    {% if is_new %}
+      املا البيانات دي مرة واحدة، وتقدر تعدّلها في أي وقت. المحل بيبدأ "قيد المراجعة" لحد ما الإدارة توثّقه.
+    {% else %}
+      أي تعديل هنا بيظهر فورًا على صفحة المحل العامة.
+    {% endif %}
+  </p>
+</div>
+
+<form method="post" novalidate>
+  {% csrf_token %}
+
+  <div class="card form-card">
+    <h2 class="section__title" style="margin-bottom: 14px;">بيانات المحل</h2>
+
+    {% if form.non_field_errors %}
+      {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+    {% endif %}
+
+    {% for field in form %}
+      <div class="field{% if field.errors %} field--error{% endif %}">
+        <label class="field__label" for="{{ field.id_for_label }}">
+          {{ field.label }}{% if field.field.required %}<span class="req">*</span>{% endif %}
+        </label>
+        {{ field }}
+        {% if field.help_text %}<p class="field__hint">{{ field.help_text }}</p>{% endif %}
+        {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="card form-card">
+    <h2 class="section__title">مواعيد العمل</h2>
+    <p class="field__hint" style="margin-bottom: 12px;">
+      حدّد ميعاد الفتح والقفل لكل يوم. لو المحل بيقفل بعد نص الليل، خلي ميعاد القفل أصغر من ميعاد الفتح (مثلًا من 6 م إلى 2 ص).
+    </p>
+
+    {{ formset.management_form }}
+    {% for error in formset.non_form_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+
+    <div class="hours-editor">
+      {% for row_form in formset %}
+        <div class="hours-row">
+          <div class="hours-row__top">
+            <span class="hours-row__day">{{ row_form.weekday_name }}</span>
+            <label class="check">{{ row_form.is_closed }} مقفول اليوم ده</label>
+          </div>
+          {{ row_form.weekday }}
+          <div class="hours-row__times">
+            <div class="field">
+              <label class="field__label" for="{{ row_form.open_time.id_for_label }}">من</label>
+              {{ row_form.open_time }}
+              {% for error in row_form.open_time.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+            </div>
+            <div class="field">
+              <label class="field__label" for="{{ row_form.close_time.id_for_label }}">إلى</label>
+              {{ row_form.close_time }}
+              {% for error in row_form.close_time.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+            </div>
+          </div>
+          {% for error in row_form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn btn--primary" type="submit">{% if is_new %}أنشئ صفحة المحل{% else %}حفظ التعديلات{% endif %}</button>
+    <a class="btn btn--ghost" href="{% if is_new %}{% url 'home' %}{% else %}{% url 'my_shop' %}{% endif %}">إلغاء</a>
+  </div>
+</form>
+{% endblock %}

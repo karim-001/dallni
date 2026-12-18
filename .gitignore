@@ -1,0 +1,23 @@
+# ملفات مؤقتة ومولّدة
+__pycache__/
+*.py[cod]
+*.sqlite3
+db.sqlite3
+*.log
+
+# بيئة العمل الافتراضية
+.venv/
+venv/
+env/
+
+# أسرار وإعدادات محلية
+.env
+
+# ملفات الستاتيك المجمّعة
+staticfiles/
+
+# نظام التشغيل والمحرر
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

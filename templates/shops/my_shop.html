@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% load dallni %}
+{% block title %}متجري — دلّني{% endblock %}
+
+{% block content %}
+<div class="dash-head">
+  <div>
+    <h1 class="dash-head__title">{{ shop.name }}</h1>
+    <p class="dash-head__sub">{{ shop.get_category_display }} · {{ shop.address }}</p>
+  </div>
+  <a class="btn btn--ghost btn--sm" href="{% url 'shop_edit' %}">تعديل البيانات</a>
+</div>
+
+{% if not shop.is_verified %}
+  <div class="notice-banner">
+    {% include "partials/icons.html" with name="info" %}
+    <span>محلك لسه قيد المراجعة. الإدارة بتراجع المحلات وتوثّقها، وبعدها بتظهر علامة "موثّق" على صفحتك.</span>
+  </div>
+{% endif %}
+
+<section class="section">
+  <div class="card" style="padding: 16px;">
+    <p class="status {% if state.is_open %}status--open{% else %}status--closed{% endif %}">
+      <span class="status__dot"></span>{{ state.label }}
+      <span class="status__detail">· {{ state.detail }}</span>
+    </p>
+    <p class="small muted" style="margin-top: 10px;">
+      صفحتك العامة:
+      <a href="{% url 'shop_detail' shop.pk %}" style="color: var(--primary-ink); font-weight: 700;">شوف الصفحة زي ما الناس شايفاها</a>
+    </p>
+    <p class="small muted" style="margin-top: 4px;">آخر تحديث: {{ shop.updated_at|ar_datetime }}</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section__head">
+    <h2 class="section__title">المنتجات</h2>
+    <a class="btn btn--primary btn--sm" href="{% url 'product_create' %}">
+      {% include "partials/icons.html" with name="plus" %}أضف منتج
+    </a>
+  </div>
+
+  <div class="card" style="padding: 4px 16px;">
+    {% if products %}
+      <table class="table">
+        <thead>
+          <tr>
+            <th>المنتج</th>
+            <th>السعر</th>
+            <th aria-label="إجراءات"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for product in products %}
+            <tr>
+              <td>
+                <div style="font-weight: 700;">{{ product.name }}</div>
+                {% if product.note %}<div class="small muted">{{ product.note }}</div>{% endif %}
+              </td>
+              <td class="table__price">{{ product.price|money }} ج.م</td>
+              <td>
+                <div class="table__actions">
+                  <a class="icon-btn" href="{% url 'product_edit' product.pk %}" aria-label="تعديل {{ product.name }}">
+                    {% include "partials/icons.html" with name="edit" %}
+                  </a>
+                  <a class="icon-btn icon-btn--danger" href="{% url 'product_delete' product.pk %}" aria-label="حذف {{ product.name }}">
+                    {% include "partials/icons.html" with name="trash" %}
+                  </a>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty" style="margin: 14px 0; border: 0; background: transparent;">
+        <p class="empty__title">لسه مفيش منتجات</p>
+        <p class="empty__text">ضيف منتجاتك وأسعارك عشان الناس تعرف تشتري إيه من عندك.</p>
+        <a class="btn btn--primary" href="{% url 'product_create' %}">أضف أول منتج</a>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
