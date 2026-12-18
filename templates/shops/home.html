@@ -21,24 +21,26 @@
 
   <p class="stats">
     <span>{{ shop_count|count_ar:"محل,محلين,محلات" }} في الدليل · الموثّق منها <span class="num">{{ verified_count }}</span></span>
-    <span class="stats__note">المواعيد بتتحدّث من أصحاب المحلات</span>
+    <span class="stats__note">المواعيد بيحدّثها أصحاب المحلات بنفسهم</span>
   </p>
 </section>
 
-<nav class="chips" aria-label="فلترة المحلات حسب النوع">
+<div class="browse-head">
+  <h2 class="section__title">{% if query %}نتايج "<bdi>{{ query }}</bdi>"{% else %}المحلات{% endif %}</h2>
+  <span class="result-count">{{ result_count|count_ar:"نتيجة,نتيجتين,نتايج" }}</span>
+</div>
+
+<nav class="filterbar" aria-label="فلترة المحلات">
+  <a class="chip chip--open{% if open_only %} chip--active{% endif %}" href="{{ open_toggle_url }}"
+     aria-pressed="{{ open_only|yesno:'true,false' }}">
+    <span class="chip__dot"></span>مفتوح دلوقتي
+  </a>
+  <span class="filterbar__sep" aria-hidden="true"></span>
   {% for chip in chips %}
     <a class="chip{% if chip.active %} chip--active{% endif %}" href="{{ chip.url }}"
        {% if chip.active %}aria-current="true"{% endif %}>{{ chip.label }}</a>
   {% endfor %}
 </nav>
-
-<div class="filters">
-  <a class="toggle{% if open_only %} toggle--on{% endif %}" href="{{ open_toggle_url }}"
-     aria-pressed="{{ open_only|yesno:'true,false' }}">
-    <span class="toggle__dot"></span>مفتوح دلوقتي
-  </a>
-  <span class="result-count">{{ result_count|count_ar:"نتيجة,نتيجتين,نتايج" }}</span>
-</div>
 
 {% if cards %}
   <ul class="shop-list">
@@ -56,13 +58,17 @@
   </div>
 {% endif %}
 
+{% if not user.is_staff %}
 <section class="cta">
   <h2 class="cta__title">عندك محل أو ورشة؟</h2>
   <p class="cta__text">اعمل صفحة لمحلك في دقايق، وحدّد مواعيدك ومنتجاتك وأسعارك، والناس تلاقيك.</p>
-  {% if user.is_authenticated %}
+  {% if not user.is_authenticated %}
+    <a class="btn btn--primary" href="{% url 'signup' %}?type=owner">سجّل متجرك مجانًا</a>
+  {% elif user.is_owner %}
     <a class="btn btn--primary" href="{% url 'my_shop' %}">افتح صفحة متجري</a>
   {% else %}
-    <a class="btn btn--primary" href="{% url 'signup' %}">سجّل متجرك مجانًا</a>
+    <a class="btn btn--primary" href="{% url 'shop_create' %}">سجّل محلك</a>
   {% endif %}
 </section>
+{% endif %}
 {% endblock %}

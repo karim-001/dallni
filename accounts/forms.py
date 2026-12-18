@@ -7,6 +7,16 @@ from .models import User, is_valid_egypt_phone, normalize_phone
 
 
 class SignUpForm(forms.ModelForm):
+    account_type = forms.ChoiceField(
+        label="الحساب ده عشان",
+        choices=[
+            (User.AccountType.CUSTOMER, "أدوّر على محلات وخدمات"),
+            (User.AccountType.OWNER, "عندي محل أو ورشة وعايز أسجّلها"),
+        ],
+        initial=User.AccountType.CUSTOMER,
+        required=False,
+        widget=forms.RadioSelect,
+    )
     password1 = forms.CharField(
         label="كلمة السر",
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
@@ -19,13 +29,17 @@ class SignUpForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["name", "phone"]
+        fields = ["account_type", "name", "phone"]
         widgets = {
             "name": forms.TextInput(attrs={"placeholder": "اسمك (اختياري)", "autocomplete": "name"}),
             "phone": forms.TextInput(
                 attrs={"placeholder": "01xxxxxxxxx", "inputmode": "tel", "autocomplete": "tel"}
             ),
         }
+
+    def clean_account_type(self):
+        # لو مش متحدد: مستخدم عادي
+        return self.cleaned_data.get("account_type") or User.AccountType.CUSTOMER
 
     def clean_phone(self):
         phone = normalize_phone(self.cleaned_data.get("phone"))

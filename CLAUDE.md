@@ -27,7 +27,8 @@ The owner of the project (the person this is built for) lives in a small town in
 9. **OTP phone verification is planned**, not built. v1 uses phone number + password with no SMS step.
 10. **Arabic copy throughout**, `dir="rtl" lang="ar"`, tap targets at least 44px, prices in جنيه (ج.م) with Western digits.
 11. **Supabase is used as a managed Postgres only** (decided 2026-12-18). Django keeps its own auth, sessions and admin; we do not use Supabase Auth, PostgREST/Data API, Realtime or Edge Functions. Planned later: Supabase Storage (S3-compatible, via `django-storages`) for images. Every table has RLS enabled with no policies, so the Data API sees nothing.
-12. **Scale target: ~30,000 visitors** (people browsing, not shops). Public pages must do filtering, ordering and pagination in the database, never load all shops into Python.
+12. **Three kinds of account** (decided 2026-12-18): **admin** = `is_staff` (the project owner; never pushed to create a shop, lands on `/admin/`), **shop owner** = `account_type="owner"` (lands on "متجري"), **regular user** = `account_type="customer"` (lands on home; can post notices, later the used market). Signup asks which one; `?type=owner` preselects owner (all "سجّل متجرك" links use it). Creating a shop turns a customer into an owner (`User.make_owner()`). Redirects go through `accounts.models.home_url_for(user)`; `?next=` still wins.
+13. **Scale target: ~30,000 visitors** (people browsing, not shops). Public pages must do filtering, ordering and pagination in the database, never load all shops into Python.
 
 ---
 
@@ -81,8 +82,8 @@ core/                       shared helpers (no models)
   urls.py                   /admin/, /accounts/, / (shops app), /favicon.ico redirect
 accounts/                   authentication
   models.py                 User (phone as USERNAME_FIELD), UserManager, normalize_phone(), is_valid_egypt_phone()
-  forms.py                  SignUpForm (name, phone, password1/2), PhoneLoginForm
-  views.py                  SignUpView (auto-login, redirects to my_shop), PhoneLoginView, PhoneLogoutView (POST)
+  forms.py                  SignUpForm (account_type radio, name, phone, password1/2), PhoneLoginForm
+  views.py                  SignUpView (auto-login; owner → shop_create, customer → home), PhoneLoginView (redirect by account kind), PhoneLogoutView (POST)
   admin.py                  custom UserAdmin keyed on phone
 shops/                      the product itself
   models.py                 Shop, OpeningHours, Product, Notice, OpenState, Shop.open_state()
@@ -99,6 +100,7 @@ core/tests.py
 templates/
   base.html                 header, nav, flash messages, footer, static links
   partials/                 shop_card.html, icons.html (inline SVG by `name`), logo.svg, pager.html (expects `page`)
+                            Templatetag `count_ar` for Egyptian Arabic counts: {{ n|count_ar:"محل,محلين,محلات" }}
   accounts/                 signup.html, login.html
   shops/                    home.html, shop_detail.html, shop_form.html, my_shop.html,
                             product_form.html, product_confirm_delete.html, notices.html
@@ -121,10 +123,11 @@ URLs (names in parentheses): `/` (home), `/shop/<pk>/` (shop_detail), `/notices/
 | `phone` | CharField(20), unique | `USERNAME_FIELD`. Normalized in `save()` and in the manager: Arabic-Indic digits converted, spaces/dashes/`()`/`.` stripped, `+20`/`0020`/`20…` → leading `0`. |
 | `name` | CharField(80), blank | optional display name |
 | `is_active` | Boolean, default True | |
-| `is_staff` | Boolean, default False | admin access |
+| `account_type` | CharField(10), choices `customer` مستخدم / `owner` صاحب محل, default `customer` | migration 0003 marks every user who already has a shop as owner; `seed_shops` sets owner |
+| `is_staff` | Boolean, default False | admin access (the "admin" account kind) |
 | `date_joined` | DateTime, default now | |
 | password | inherited | |
-`UserManager.create_user(phone, password)` / `create_superuser(...)`. `display_name`, `get_full_name()`, `get_short_name()` return `name or phone`.
+`UserManager.create_user(phone, password)` / `create_superuser(...)`. `is_owner`, `make_owner()`. `display_name`, `get_full_name()`, `get_short_name()` return `name or phone`.
 Phone rule (`is_valid_egypt_phone`): `^01\d{9}$` (mobile) or `^0[2-9]\d{7,8}$` (landline).
 
 ### shops.Shop
@@ -195,10 +198,10 @@ Index `notice_public_idx` on `(is_approved, -created_at)`.
 
 ## 7. What is finished in v1
 
-- Accounts: sign up with phone + password (auto-login), log in, log out (POST).
+- Accounts: sign up with phone + password (auto-login), choosing "regular user" or "shop owner"; log in (redirect by account kind), log out (POST). Header shows "الإدارة" for staff, "متجري" for owners, nothing extra for regular users.
 - My shop: create and edit name, category, phone, WhatsApp, address, description, and opening/closing time for each of the 7 weekdays, including closed days and shifts that cross midnight.
 - Products: add, edit, delete (name, price in EGP, optional note), owner-scoped (`get_object_or_404(Product, pk=pk, shop=shop)`).
-- Public home: search (shop name, description, address, product name), category chips, "مفتوح دلوقتي" filter computed from the hours and the current Cairo time, result count, shop cards with name, category, open/closed + closing time, call button.
+- Public home: search (shop name, description, address, product name), one filter bar ("مفتوح دلوقتي" chip, divider, category chips; one swipeable line under 860px), "مفتوح دلوقتي" filter computed from the hours and the current Cairo time, result count, shop cards with name, category, open/closed + closing time, call button.
 - Public shop page: all owner data, call + WhatsApp buttons, weekly hours table with today highlighted, product list with prices, "آخر تحديث" line.
 - Verification: shops start unverified; admin marks "موثّق" (list_editable + bulk actions). Public page shows "موثّق" or "قيد المراجعة".
 - Notices: signed-in users submit a notice (stays pending), admins approve from the admin (checkbox or bulk action), approved notices appear publicly with author name and date.

@@ -242,6 +242,7 @@ class Command(BaseCommand):
                 defaults={"name": data["owner_name"]},
             )
             user.name = data["owner_name"]
+            user.account_type = User.AccountType.OWNER
             user.set_password(SEED_PASSWORD)
             user.save()
 

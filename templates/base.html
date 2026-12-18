@@ -23,14 +23,18 @@
         <a class="navlink navlink--home{% if request.resolver_match.url_name == 'home' %} navlink--active{% endif %}" href="{% url 'home' %}">الرئيسية</a>
         <a class="navlink{% if request.resolver_match.url_name == 'notices' %} navlink--active{% endif %}" href="{% url 'notices' %}">الإعلانات</a>
         {% if user.is_authenticated %}
-          <a class="navlink{% if request.resolver_match.url_name == 'my_shop' %} navlink--active{% endif %}" href="{% url 'my_shop' %}">متجري</a>
+          {% if user.is_staff %}
+            <a class="navlink" href="{% url 'admin:index' %}">الإدارة</a>
+          {% elif user.is_owner %}
+            <a class="navlink{% if request.resolver_match.url_name == 'my_shop' %} navlink--active{% endif %}" href="{% url 'my_shop' %}">متجري</a>
+          {% endif %}
           <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
             <button class="navlink" type="submit">خروج</button>
           </form>
         {% else %}
           <a class="navlink" href="{% url 'login' %}">دخول</a>
-          <a class="btn btn--primary btn--sm" href="{% url 'signup' %}">سجّل متجرك</a>
+          <a class="btn btn--primary btn--sm" href="{% url 'signup' %}?type=owner">سجّل متجرك</a>
         {% endif %}
       </nav>
     </div>
@@ -56,8 +60,8 @@
       <div class="site-footer__links">
         <a href="{% url 'home' %}">الرئيسية</a>
         <a href="{% url 'notices' %}">لوحة الإعلانات</a>
-        <a href="{% url 'signup' %}">سجّل متجرك</a>
-        <a href="{% url 'login' %}">دخول أصحاب المحلات</a>
+        <a href="{% url 'signup' %}?type=owner">سجّل متجرك</a>
+        <a href="{% url 'login' %}">دخول</a>
       </div>
     </div>
   </footer>

@@ -56,9 +56,17 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractBaseUser, PermissionsMixin):
+    class AccountType(models.TextChoices):
+        CUSTOMER = "customer", "مستخدم"
+        OWNER = "owner", "صاحب محل"
+
     phone = models.CharField("رقم الموبايل", max_length=20, unique=True)
     name = models.CharField("الاسم", max_length=80, blank=True)
     is_active = models.BooleanField("مفعّل", default=True)
+    # نوع الحساب: مستخدم عادي أو صاحب محل. الإدارة بتتحدد بـ is_staff مش هنا.
+    account_type = models.CharField(
+        "نوع الحساب", max_length=10, choices=AccountType.choices, default=AccountType.CUSTOMER
+    )
     is_staff = models.BooleanField("دخول لوحة الإدارة", default=False)
     date_joined = models.DateTimeField("تاريخ التسجيل", default=timezone.now)
 
@@ -79,6 +87,15 @@ class User(AbstractBaseUser, PermissionsMixin):
         super().save(*args, **kwargs)
 
     @property
+    def is_owner(self):
+        return self.account_type == self.AccountType.OWNER
+
+    def make_owner(self):
+        if not self.is_owner:
+            self.account_type = self.AccountType.OWNER
+            self.save(update_fields=["account_type"])
+
+    @property
     def display_name(self):
         return self.name or self.phone
 
@@ -87,3 +104,14 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def get_short_name(self):
         return self.name or self.phone
+
+
+def home_url_for(user):
+    """الصفحة اللي كل نوع حساب يروحلها بعد الدخول."""
+    from django.urls import reverse
+
+    if user.is_staff:
+        return reverse("admin:index")
+    if user.is_owner:
+        return reverse("my_shop")
+    return reverse("home")

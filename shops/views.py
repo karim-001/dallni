@@ -171,6 +171,7 @@ def shop_create(request):
             shop.owner = request.user
             shop.save()
             _save_hours(shop, formset)
+            request.user.make_owner()
             messages.success(request, "تم إنشاء صفحة المحل. تقدر تضيف منتجاتك دلوقتي.")
             return redirect("my_shop")
     else:

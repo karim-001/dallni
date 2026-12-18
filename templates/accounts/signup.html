@@ -5,7 +5,7 @@
 <div class="auth-wrap">
   <div class="page-head">
     <h1 class="page-head__title">اعمل حسابك</h1>
-    <p class="page-head__sub">رقم موبايل وكلمة سر، وبعدها تعمل صفحة متجرك في دقايق.</p>
+    <p class="page-head__sub">رقم موبايل وكلمة سر. لو عندك محل، هتعمل صفحته بعدها على طول.</p>
   </div>
 
   <form method="post" class="card auth-card" novalidate>
@@ -13,7 +13,19 @@
     {% if form.non_field_errors %}
       {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     {% endif %}
+    <fieldset class="field choice-group">
+      <legend class="field__label">{{ form.account_type.label }}</legend>
+      {% for option in form.account_type %}
+        <label class="choice" for="{{ option.id_for_label }}">
+          {{ option.tag }}
+          <span class="choice__text">{{ option.choice_label }}</span>
+        </label>
+      {% endfor %}
+      {% for error in form.account_type.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+    </fieldset>
+
     {% for field in form %}
+      {% if field.name == "account_type" %}{% else %}
       <div class="field{% if field.errors %} field--error{% endif %}">
         <label class="field__label" for="{{ field.id_for_label }}">
           {{ field.label }}{% if field.field.required %}<span class="req">*</span>{% endif %}
@@ -22,6 +34,7 @@
         {% if field.help_text %}<p class="field__hint">{{ field.help_text }}</p>{% endif %}
         {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
       </div>
+      {% endif %}
     {% endfor %}
     <div class="form-actions">
       <button class="btn btn--primary btn--block" type="submit">اعمل الحساب</button>

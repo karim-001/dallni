@@ -127,7 +127,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LOGIN_URL = "login"
-LOGIN_REDIRECT_URL = "my_shop"
+LOGIN_REDIRECT_URL = "home"  # التوجيه الفعلي حسب نوع الحساب في PhoneLoginView
 LOGOUT_REDIRECT_URL = "home"
 
 LANGUAGE_CODE = "ar"
