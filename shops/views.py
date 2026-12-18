@@ -1,10 +1,13 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
-from django.http import Http404
+from django.core.paginator import Paginator
+from django.db.models import Count, Q, prefetch_related_objects
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+
+from core.ratelimit import too_many
 
 from .formatting import WEEKDAY_NAMES, WEEKDAY_ORDER
 from .forms import HoursFormSet, NoticeForm, ProductForm, ShopForm
@@ -23,62 +26,70 @@ def _url_with(request, **overrides):
     return f"?{encoded}" if encoded else "?"
 
 
+def _page(request, queryset):
+    """صفحة واحدة من النتايج + روابط الصفحة اللي قبلها واللي بعدها بنفس الفلاتر."""
+    page = Paginator(queryset, settings.PAGE_SIZE).get_page(request.GET.get("page"))
+    page.prev_url = _url_with(request, page=page.previous_page_number()) if page.has_previous() else ""
+    page.next_url = _url_with(request, page=page.next_page_number()) if page.has_next() else ""
+    return page
+
+
 def home(request):
-    query = (request.GET.get("q") or "").strip()
+    query = (request.GET.get("q") or "").strip()[:100]
     category = (request.GET.get("category") or "").strip()
     open_only = request.GET.get("open") == "1"
+    now = timezone.localtime()
 
-    shops = Shop.objects.all().prefetch_related("hours")
+    # الفلترة والترتيب والتقسيم كلهم في قاعدة البيانات، فالصفحة بتجيب 20 محل بس.
+    shops = Shop.objects.with_open_now(now)
     if query:
-        shops = shops.filter(
-            Q(name__icontains=query)
-            | Q(description__icontains=query)
-            | Q(address__icontains=query)
-            | Q(products__name__icontains=query)
-        ).distinct()
+        shops = shops.search(query)
     if category in Shop.Category.values:
         shops = shops.filter(category=category)
     else:
         category = ""
-
-    now = timezone.localtime()
-    cards = [{"shop": shop, "state": shop.open_state(now)} for shop in shops]
     if open_only:
-        cards = [card for card in cards if card["state"].is_open]
-    cards.sort(
-        key=lambda card: (
-            not card["state"].is_open,
-            not card["shop"].is_verified,
-            card["shop"].name,
-        )
-    )
+        shops = shops.filter(is_open_now=True)
+    shops = shops.order_by("-is_open_now", "-is_verified", "name")
 
-    chips = [{"label": "الكل", "value": "", "url": _url_with(request, category=""), "active": category == ""}]
+    page = _page(request, shops)
+    page_shops = list(page.object_list)
+    # تفاصيل "يقفل/يفتح إمتى" للمحلات اللي ظاهرة بس.
+    prefetch_related_objects(page_shops, "hours")
+    cards = [{"shop": shop, "state": shop.open_state(now)} for shop in page_shops]
+
+    chips = [{"label": "الكل", "value": "", "url": _url_with(request, category="", page=None), "active": category == ""}]
     for value, label in Shop.Category.choices:
         chips.append(
             {
                 "label": label,
                 "value": value,
-                "url": _url_with(request, category=value),
+                "url": _url_with(request, category=value, page=None),
                 "active": category == value,
             }
         )
 
+    totals = Shop.objects.aggregate(
+        shop_count=Count("pk"), verified_count=Count("pk", filter=Q(is_verified=True))
+    )
     context = {
         "cards": cards,
+        "page": page,
+        "result_count": page.paginator.count,
         "chips": chips,
         "query": query,
         "category": category,
         "open_only": open_only,
-        "open_toggle_url": _url_with(request, open=None if open_only else "1"),
-        "verified_count": Shop.objects.filter(is_verified=True).count(),
-        "shop_count": Shop.objects.count(),
+        "open_toggle_url": _url_with(request, open=None if open_only else "1", page=None),
+        **totals,
     }
     return render(request, "shops/home.html", context)
 
 
 def shop_detail(request, pk):
-    shop = get_object_or_404(Shop.objects.prefetch_related("hours", "products"), pk=pk)
+    shop = get_object_or_404(
+        Shop.objects.select_related("owner").prefetch_related("hours", "products"), pk=pk
+    )
     state = shop.open_state()
     context = {
         "shop": shop,
@@ -265,6 +276,9 @@ def notices(request):
         if not request.user.is_authenticated:
             return redirect(f"{reverse('login')}?next={reverse('notices')}")
         form = NoticeForm(request.POST)
+        if too_many(f"notice:{request.user.pk}", limit=5, window=24 * 60 * 60):
+            messages.error(request, "بعت إعلانات كتير النهاردة. جرّب تاني بكرة.")
+            return redirect("notices")
         if form.is_valid():
             notice = form.save(commit=False)
             notice.author = request.user
@@ -273,7 +287,7 @@ def notices(request):
             messages.success(request, "تم إرسال الإعلان. هينشر بعد مراجعة الإدارة.")
             return redirect("notices")
 
-    approved = Notice.objects.filter(is_approved=True).select_related("author")
+    approved = _page(request, Notice.objects.filter(is_approved=True).select_related("author"))
     mine = (
         Notice.objects.filter(author=request.user, is_approved=False)
         if request.user.is_authenticated

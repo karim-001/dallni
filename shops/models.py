@@ -3,10 +3,15 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models import Exists, F, OuterRef, Q
+from django.db.models.signals import post_delete, post_save
+from django.dispatch import receiver
 from django.utils import timezone
 
 from accounts.models import normalize_phone
+from core.text import normalize_arabic
 
 from .formatting import WEEKDAY_NAMES, WEEKDAY_ORDER, fmt_time
 
@@ -40,6 +45,34 @@ class OpenState:
         return "مقفول"
 
 
+class ShopQuerySet(models.QuerySet):
+    def with_open_now(self, now=None):
+        """يضيف is_open_now من قاعدة البيانات، عشان الفلترة والترتيب والتقسيم لصفحات.
+
+        لازم يفضل مطابق لـ Shop.open_state() (فيه اختبار بيتأكد من ده).
+        """
+        now = timezone.localtime(now) if now else timezone.localtime()
+        today = now.weekday()
+        yesterday = (today - 1) % 7
+        current = now.time().replace(microsecond=0)
+        has_times = Q(is_closed=False, open_time__isnull=False, close_time__isnull=False)
+        daytime = Q(open_time__lt=F("close_time"), open_time__lte=current, close_time__gt=current)
+        overnight_started_today = Q(close_time__lte=F("open_time"), open_time__lte=current)
+        overnight_from_yesterday = Q(
+            weekday=yesterday, close_time__lte=F("open_time"), close_time__gt=current
+        )
+        open_rows = OpeningHours.objects.filter(shop=OuterRef("pk")).filter(has_times).filter(
+            (Q(weekday=today) & (daytime | overnight_started_today)) | overnight_from_yesterday
+        )
+        return self.annotate(is_open_now=Exists(open_rows))
+
+    def search(self, query):
+        """كل كلمة في البحث لازم تكون موجودة (بعد توحيد الحروف العربي)."""
+        for word in normalize_arabic(query).split():
+            self = self.filter(search_text__contains=word)
+        return self
+
+
 class Shop(models.Model):
     class Category(models.TextChoices):
         PHARMACY = "pharmacy", "صيدلية"
@@ -67,11 +100,19 @@ class Shop(models.Model):
     is_verified = models.BooleanField("موثّق", default=False)
     created_at = models.DateTimeField("تاريخ الإنشاء", auto_now_add=True)
     updated_at = models.DateTimeField("آخر تحديث", auto_now=True)
+    # نص البحث المتوحّد (الاسم + النبذة + العنوان + أسماء المنتجات). بيتحدث لوحده.
+    search_text = models.TextField("نص البحث", blank=True, default="", editable=False)
+
+    objects = ShopQuerySet.as_manager()
 
     class Meta:
         verbose_name = "محل"
         verbose_name_plural = "المحلات"
         ordering = ["name"]
+        indexes = [
+            models.Index(fields=["category"], name="shop_category_idx"),
+            models.Index(fields=["is_verified"], name="shop_verified_idx"),
+        ]
 
     def __str__(self):
         return self.name
@@ -79,7 +120,21 @@ class Shop(models.Model):
     def save(self, *args, **kwargs):
         self.phone = normalize_phone(self.phone)
         self.whatsapp = normalize_phone(self.whatsapp)
+        self.search_text = self.build_search_text()
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            kwargs["update_fields"] = {*update_fields, "search_text"}
         super().save(*args, **kwargs)
+
+    def build_search_text(self):
+        parts = [self.name, self.description, self.address, self.get_category_display()]
+        if self.pk:
+            parts += list(self.products.values_list("name", flat=True))
+        return normalize_arabic(" ".join(p for p in parts if p))
+
+    def refresh_search_text(self):
+        """بعد تغيير المنتجات. مبيغيرش updated_at."""
+        Shop.objects.filter(pk=self.pk).update(search_text=self.build_search_text())
 
     @property
     def whatsapp_number(self):
@@ -190,7 +245,12 @@ class OpeningHours(models.Model):
 class Product(models.Model):
     shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name="products")
     name = models.CharField("اسم المنتج", max_length=120)
-    price = models.DecimalField("السعر بالجنيه", max_digits=10, decimal_places=2)
+    price = models.DecimalField(
+        "السعر بالجنيه",
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(0, "السعر مينفعش يكون بالسالب.")],
+    )
     note = models.CharField("ملاحظة (اختياري)", max_length=120, blank=True)
     created_at = models.DateTimeField("تاريخ الإضافة", auto_now_add=True)
 
@@ -220,6 +280,17 @@ class Notice(models.Model):
         verbose_name = "إعلان"
         verbose_name_plural = "لوحة الإعلانات"
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["is_approved", "-created_at"], name="notice_public_idx"),
+        ]
 
     def __str__(self):
         return self.title
+
+
+@receiver([post_save, post_delete], sender=Product)
+def _product_changed(sender, instance, **kwargs):
+    """أي تغيير في المنتجات بيحدّث نص البحث بتاع المحل."""
+    shop = Shop.objects.filter(pk=instance.shop_id).first()
+    if shop:
+        shop.refresh_search_text()

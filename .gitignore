@@ -21,3 +21,7 @@ staticfiles/
 Thumbs.db
 .idea/
 .vscode/
+
+# نسخ محلية من ملف البيئة
+.env.*
+!.env.example

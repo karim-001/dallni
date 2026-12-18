@@ -1,0 +1,11 @@
+{% if page.paginator.num_pages > 1 %}
+<nav class="pager" aria-label="التنقل بين الصفحات">
+  {% if page.prev_url %}
+    <a class="btn btn--ghost" href="{{ page.prev_url }}" rel="prev">الصفحة اللي قبلها</a>
+  {% else %}<span></span>{% endif %}
+  <span class="pager__info">صفحة {{ page.number }} من {{ page.paginator.num_pages }}</span>
+  {% if page.next_url %}
+    <a class="btn btn--ghost" href="{{ page.next_url }}" rel="next">الصفحة اللي بعدها</a>
+  {% else %}<span></span>{% endif %}
+</nav>
+{% endif %}

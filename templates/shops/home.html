@@ -37,7 +37,7 @@
      aria-pressed="{{ open_only|yesno:'true,false' }}">
     <span class="toggle__dot"></span>مفتوح دلوقتي
   </a>
-  <span class="result-count">{{ cards|length }} نتيجة</span>
+  <span class="result-count">{{ result_count }} نتيجة</span>
 </div>
 
 {% if cards %}
@@ -46,6 +46,7 @@
       {% include "partials/shop_card.html" with shop=card.shop state=card.state %}
     {% endfor %}
   </ul>
+  {% include "partials/pager.html" %}
 {% else %}
   <div class="empty">
     <div class="empty__icon">{% include "partials/icons.html" with name="search" %}</div>

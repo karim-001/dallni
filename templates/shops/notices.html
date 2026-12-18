@@ -70,6 +70,7 @@
         </article>
       {% endfor %}
     </div>
+    {% include "partials/pager.html" with page=approved %}
   {% else %}
     <div class="empty">
       <div class="empty__icon">{% include "partials/icons.html" with name="megaphone" %}</div>

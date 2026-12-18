@@ -17,7 +17,7 @@ The owner of the project (the person this is built for) lives in a small town in
 ## 2. Decisions already made (do not re-litigate)
 
 1. **Mobile-first web, not an app.** No React Native, no Flutter, no PWA requirement.
-2. **Django + SQLite.** One project, small focused apps, server-rendered templates. No SPA, no API layer yet.
+2. **Django (latest, 6.1.x) + PostgreSQL on Supabase.** One project, small focused apps, server-rendered templates. No SPA, no API layer yet. SQLite is only the local fallback when `DATABASE_URL` is unset, and the test database.
 3. **Plain CSS only.** No Tailwind, no Bootstrap, no CSS framework. All styling lives in `static/css/style.css` using CSS custom properties.
 4. **Identity is fixed:** primary `#0FB981` (emerald), secondary `#0EA5E9` (sky), soft `#D9F6EC`, background `#FFFFFF`, text `#0F172A` (navy). Green for buttons, icons, active states; navy for all body text. Arabic font **Almarai**, Latin font **Manrope** (both self-hosted, see `static/fonts/`).
 5. **Owners maintain their own data.** The admin does not enter shop data; the owner does. The admin only verifies shops and approves notices.
@@ -26,13 +26,18 @@ The owner of the project (the person this is built for) lives in a small town in
 8. **Notices and the used market are published only after his review.** People post, he approves. In v1 only the noticeboard exists; the used market (سوق المستعمل) is planned, not built.
 9. **OTP phone verification is planned**, not built. v1 uses phone number + password with no SMS step.
 10. **Arabic copy throughout**, `dir="rtl" lang="ar"`, tap targets at least 44px, prices in جنيه (ج.م) with Western digits.
+11. **Supabase is used as a managed Postgres only** (decided 2026-12-18). Django keeps its own auth, sessions and admin; we do not use Supabase Auth, PostgREST/Data API, Realtime or Edge Functions. Planned later: Supabase Storage (S3-compatible, via `django-storages`) for images. Every table has RLS enabled with no policies, so the Data API sees nothing.
+12. **Scale target: ~30,000 visitors** (people browsing, not shops). Public pages must do filtering, ordering and pagination in the database, never load all shops into Python.
 
 ---
 
 ## 3. Stack and how to run
 
-- Python 3.10+ (built and tested on 3.10.12), **Django 5.2.20** (LTS). Django 6.x needs Python 3.12+; the code uses nothing version-specific, but only 5.2 is verified.
-- SQLite at `db.sqlite3` (gitignored, created by `migrate`).
+- Python 3.12+ (tested on 3.14.8), **Django 6.1.4**. `requirements.txt` lists only the project's direct dependencies, pinned: Django, `psycopg[binary]`, `dj-database-url`, `python-dotenv`, `whitenoise`, `gunicorn`, `tzdata`. **Never overwrite it with `pip freeze`.**
+- Database: `DATABASE_URL` set → Postgres (Supabase **Session pooler**, port 5432, IPv4). If the URL uses port 6543 (transaction pooler), settings disable server-side cursors and persistent connections automatically. Unset → SQLite at `db.sqlite3`.
+- `python manage.py test` always uses SQLite (or `TEST_DATABASE_URL` if set), never Supabase.
+- `.env` in the project root is loaded automatically by `python-dotenv` (real env vars win).
+- Static files: WhiteNoise. In production (`DEBUG=0`) storage is `CompressedManifestStaticFilesStorage`, so `collectstatic` is required before starting.
 - No frontend build step, no npm, no Tailwind.
 
 ```powershell
@@ -47,15 +52,18 @@ python manage.py runserver           # http://127.0.0.1:8000/
 
 Demo shop logins created by `seed_shops`: `01001234567`, `01102345678`, `01203456789`, `01004567890`, `01505678901`, `01006789012`, `01107890123`, `01208901234`, `01009012345`, `01510123456` — password for all: `Dallni@1234`. `seed_shops --reset` deletes and recreates only those seeded accounts (it does not touch the superuser).
 
-Environment variables (safe dev defaults if unset):
+Environment variables (from the environment or `.env`; see `.env.example`):
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `DJANGO_SECRET_KEY` | insecure dev key | must be set in production |
-| `DJANGO_DEBUG` | `1` | `0` for production |
+| `DJANGO_DEBUG` | `1` | `0` turns on HTTPS redirect, secure cookies, HSTS (30 days), proxy SSL header |
+| `DJANGO_SECRET_KEY` | dev key | startup fails if empty while `DEBUG=0` |
 | `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | comma separated |
-
-`.env.example` documents them, but **nothing loads `.env` automatically** — set real environment variables.
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | `https://domain` in production |
+| `DATABASE_URL` | empty (SQLite) | Supabase session pooler URL |
+| `DB_CONN_MAX_AGE` / `DB_SSL_REQUIRE` | `60` / `1` | persistent connections + health checks |
+| `DJANGO_CACHE` | empty (LocMem) | `db` → `DatabaseCache` table `dallni_cache` (run `createcachetable`); use it in production so rate limits are shared across gunicorn workers |
+| `TEST_DATABASE_URL` | empty | optional Postgres for `manage.py test` |
 
 ---
 
@@ -64,7 +72,12 @@ Environment variables (safe dev defaults if unset):
 ```
 manage.py
 dallni/                     project config
-  settings.py               env-driven settings, AUTH_USER_MODEL, ar locale, Africa/Cairo, STATICFILES_DIRS
+  settings.py               .env + env-driven settings: DATABASE_URL, CACHES, WhiteNoise, production security, PAGE_SIZE=20
+core/                       shared helpers (no models)
+  text.py                   normalize_arabic(): tashkeel/tatweel removed, أإآٱ→ا, ة→ه, ى/ئ→ي, ؤ→و, Arabic digits, lowercase
+  ratelimit.py              too_many(key, limit, window), reset(key), client_ip(request) — cache based
+  supabase.py               lock_tables(): ENABLE ROW LEVEL SECURITY on every public table (Postgres only); run on post_migrate
+  management/commands/lock_tables.py
   urls.py                   /admin/, /accounts/, / (shops app), /favicon.ico redirect
 accounts/                   authentication
   models.py                 User (phone as USERNAME_FIELD), UserManager, normalize_phone(), is_valid_egypt_phone()
@@ -80,9 +93,12 @@ shops/                      the product itself
   admin.py                  ShopAdmin (is_verified editable + bulk actions), NoticeAdmin (approve actions)
   templatetags/dallni.py    filters: money, clock, ar_datetime
   management/commands/seed_shops.py
+  tests.py                  open_state, DB open filter == open_state, search, pagination, ownership, notices
+accounts/tests.py           phone normalization, signup, login/signup rate limits
+core/tests.py
 templates/
   base.html                 header, nav, flash messages, footer, static links
-  partials/                 shop_card.html, icons.html (inline SVG by `name`), logo.svg
+  partials/                 shop_card.html, icons.html (inline SVG by `name`), logo.svg, pager.html (expects `page`)
   accounts/                 signup.html, login.html
   shops/                    home.html, shop_detail.html, shop_form.html, my_shop.html,
                             product_form.html, product_confirm_delete.html, notices.html
@@ -123,6 +139,8 @@ Phone rule (`is_valid_egypt_phone`): `^01\d{9}$` (mobile) or `^0[2-9]\d{7,8}$` (
 | `description` | TextField(600), blank | short blurb |
 | `is_verified` | Boolean, default False | set by admin only |
 | `created_at` / `updated_at` | auto | `updated_at` drives "آخر تحديث" |
+| `search_text` | TextField, not editable | `normalize_arabic(name + description + address + category label + product names)`. Rebuilt in `Shop.save()` and by a `post_save`/`post_delete` signal on `Product` (`refresh_search_text()`, which does not touch `updated_at`). On Postgres it has a `pg_trgm` GIN index (`shop_search_trgm_idx`, created in migration 0003). |
+Indexes: `category`, `is_verified`. Manager `ShopQuerySet`: `with_open_now(now)` annotates `is_open_now` via `Exists` on OpeningHours; `search(q)` requires every normalized word in `search_text`.
 Properties: `whatsapp_number` (international digits: leading `0` → `20`), `tel_link`, `whatsapp_link` (`https://wa.me/<number>`), `hours_map()`, `ordered_hours()` (Saturday-first order), `open_state(now=None)`.
 
 ### shops.OpeningHours
@@ -139,7 +157,7 @@ Unique constraint on `(shop, weekday)`. Exactly seven rows are created per shop 
 | --- | --- | --- |
 | `shop` | FK → Shop, related_name `products` | |
 | `name` | CharField(120) | |
-| `price` | DecimalField(10,2) | Egyptian pounds; rendered via `|money` filter |
+| `price` | DecimalField(10,2), `MinValueValidator(0)` | Egyptian pounds; rendered via `|money` filter |
 | `note` | CharField(120), blank | e.g. "بالكيلو" |
 | `created_at` | auto | |
 
@@ -152,6 +170,7 @@ Unique constraint on `(shop, weekday)`. Exactly seven rows are created per shop 
 | `is_approved` | Boolean, default False | admin-only; public list filters on it |
 | `created_at` | auto | |
 | `approved_at` | DateTime, nullable | set by `NoticeAdmin.save_model` / bulk action |
+Index `notice_public_idx` on `(is_approved, -created_at)`.
 
 ---
 
@@ -166,6 +185,10 @@ Unique constraint on `(shop, weekday)`. Exactly seven rows are created per shop 
 - **Function-based views**, `messages.success(...)` after mutations, `login_required` for owner pages, `getattr(request.user, "shop", None)` for the one-shop rule.
 - **Arabic labels on model fields** (`verbose_name`) so the Django admin reads naturally; admin UI language is Arabic because `LANGUAGE_CODE = "ar"`.
 - **No secrets in the repo.** `SECRET_KEY`/`DEBUG`/`ALLOWED_HOSTS` come from the environment with dev defaults; `db.sqlite3` and `.venv` are gitignored.
+- **Public lists are paginated in the database** (`_page()` in `shops/views.py`, `settings.PAGE_SIZE`), and filters/ordering are querysets. Compute `open_state()` only for the shops on the current page.
+- **Rate limits** (`core.ratelimit`): login 10/phone and 30/IP per 15 min (reset on success), signup 5/IP per hour, notices 5/user per day. Add one to any new public write endpoint.
+- **Search** goes through `Shop.objects.search()`; never `icontains` on raw Arabic fields.
+- `python manage.py test` must pass before finishing any change; add tests with every feature.
 - Keep comments and docstrings in Arabic where they explain product behaviour (matching the existing code), and keep them short.
 
 ---
@@ -181,6 +204,7 @@ Unique constraint on `(shop, weekday)`. Exactly seven rows are created per shop 
 - Notices: signed-in users submit a notice (stays pending), admins approve from the admin (checkbox or bulk action), approved notices appear publicly with author name and date.
 - Seed command with 10 believable shops, 37 products, 3 notices.
 - Self-hosted fonts, favicon, `.gitignore`, `.env.example`, `requirements.txt`, Arabic README for Windows.
+- Structural cleanup (2026-12-18): git repo, Django 6.1.4, Supabase-ready settings, WhiteNoise, production security settings, Arabic-normalized search, DB-side "open now" filter and ordering, pagination (home + notices), rate limiting, non-negative prices, RLS lockdown, 27 tests passing. Verified on SQLite and in `DEBUG=0` with `collectstatic` + `check --deploy`; **not yet run against a real Supabase database.**
 - Verified end to end in a real browser: signup → shop creation → product → public page → search/filter → admin approval → public notice. Screenshots exist outside the repo (not shipped in the zip).
 
 ---
@@ -193,20 +217,19 @@ Unique constraint on `(shop, weekday)`. Exactly seven rows are created per shop 
 - Password reset by SMS or email; admin does `python manage.py changepassword <phone>` for now.
 - Maps, GPS, distance sorting, delivery zones.
 - Multi-branch shops, staff accounts, analytics, ratings/reviews.
-- Production deployment: no `collectstatic` run, no Gunicorn/WhiteNoise, no HTTPS settings, no backups.
-- Tests: there is no test suite yet; the v1 proof was a scripted browser run.
+- Production deployment itself: no hosting chosen yet, no backups/monitoring (Sentry) yet. Settings, WhiteNoise and gunicorn are ready.
 
 ---
 
 ## 9. Next steps, in order
 
-1. **Tests first.** Add `shops/tests.py` covering `Shop.open_state()` (daytime shift, overnight shift, closed day, next-opening search), signup validation (duplicate phone, Arabic digits), one-shop-per-account, and notice visibility (pending vs approved). `python manage.py test` must pass.
+1. **Connect Supabase.** Create `dallni-dev` and `dallni-prod` projects (region near Egypt, e.g. Frankfurt), put the session-pooler URL in `.env`, run `migrate` (verifies migration 0003 trigram index and RLS lockdown on real Postgres), `createcachetable`, `createsuperuser`, `seed_shops` on dev only.
 2. **OTP verification.** Add a `PhoneVerification` model (phone, code hash, expires_at, attempts), a provider hook (Twilio/Vodafone SMS or a manual code in development), and require verification before a shop can be created. Keep a `DEBUG` bypass for local work.
-3. **Images.** Add `ImageField` for `Shop.logo` and `Product.image`, configure `MEDIA_ROOT`/`MEDIA_URL`, Pillow in requirements, thumbnails in the shop page and cards.
+3. **Images.** Add `ImageField` for `Shop.logo` and `Product.image`; store them in **Supabase Storage** through its S3-compatible endpoint with `django-storages[s3]` (local `MEDIA_ROOT` when unset). Resize and convert to WebP on upload with Pillow; thumbnails in cards and the shop page.
 4. **Used market (سوق المستعمل).** New app `market`: `Listing` (seller, title, description, price, condition, photos, `is_approved`, `sold_at`), submit → admin review → public list with filters. Reuse the Notice approval pattern.
 5. **Owner dashboard improvements.** Show "your shop is missing X" hints, quick open/closed toggle ("مقفول مؤقتًا") for today, and a simple view counter.
 6. **Search and SEO.** Add `?q=` ranking (verified first, open first), slug URLs (`/shop/<slug>/` keeping `<pk>` working), `sitemap.xml`, Open Graph tags, and JSON-LD `LocalBusiness`.
-7. **Production readiness.** `whitenoise` + `collectstatic`, `DEBUG=0` settings review, `SECURE_*` headers, Postgres option, and a one-page deployment note for a cheap VPS or PythonAnywhere.
+7. **Deployment.** Host Django in the same region as the Supabase project (every query crosses that network). One-page deployment note, gunicorn, daily backups (Supabase Pro has them; free tier does not and pauses idle projects), Sentry, uptime check.
 8. **Moderation tools.** Notice/listing reject reasons, a "reported" flag, and admin email/SMS notification when something is waiting for review.
 
 ---
@@ -219,4 +242,9 @@ Unique constraint on `(shop, weekday)`. Exactly seven rows are created per shop 
 - `seed_shops --reset` only deletes the phones listed in `SHOPS`; never widen it to a prefix or you will delete the superuser.
 - The Django admin is Arabic because of `LANGUAGE_CODE = "ar"`; changing that language changes the admin, not the public site (all public copy is hard-coded Arabic).
 - Fonts are local (`static/css/fonts.css`), so the site renders correctly offline; do not swap in a Google Fonts `<link>`.
-- `DEBUG=True` serves static files through `runserver`; production needs `collectstatic` and a static server.
+- `DEBUG=True` serves static files through `runserver`; production needs `collectstatic` (WhiteNoise serves them, no nginx needed).
+- `Shop.objects.with_open_now()` duplicates the rule of `Shop.open_state()` in SQL so the DB can filter and sort. If you change one, change the other; `test_database_filter_matches_open_state` sweeps a week every 30 minutes to catch drift.
+- Supabase: use the **Session pooler** URL (IPv4). The Direct connection is IPv6-only and fails on most Windows/home networks and many hosts.
+- New tables get RLS on the next `migrate` automatically; tables created outside migrations (e.g. `createcachetable`) need `python manage.py lock_tables`.
+- On Windows consoles, management commands that print Arabic may need `$env:PYTHONIOENCODING="utf-8"` when output is piped.
+- The project folder sits in OneDrive; recommend moving it out (SQLite and `.venv` do not like sync). A second, unused `venv/` folder (old `pip freeze` environment) exists next to `.venv/`; the project uses `.venv/`.

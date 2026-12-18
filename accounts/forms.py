@@ -1,6 +1,8 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 
+from core.ratelimit import client_ip, too_many
+
 from .models import User, is_valid_egypt_phone, normalize_phone
 
 
@@ -62,5 +64,19 @@ class PhoneLoginForm(AuthenticationForm):
         widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
     )
 
+    # محاولات الدخول الغلط: 10 لكل رقم و30 لكل جهاز كل ربع ساعة
+    PHONE_LIMIT, IP_LIMIT, WINDOW = 10, 30, 15 * 60
+
     def clean_username(self):
         return normalize_phone(self.cleaned_data.get("username"))
+
+    def clean(self):
+        phone = self.cleaned_data.get("username") or ""
+        ip = client_ip(self.request) if self.request else ""
+        blocked_phone = phone and too_many(f"login:phone:{phone}", self.PHONE_LIMIT, self.WINDOW)
+        blocked_ip = ip and too_many(f"login:ip:{ip}", self.IP_LIMIT, self.WINDOW)
+        if blocked_phone or blocked_ip:
+            raise forms.ValidationError(
+                "محاولات دخول كتير. استنى ربع ساعة وجرّب تاني.", code="rate_limited"
+            )
+        return super().clean()

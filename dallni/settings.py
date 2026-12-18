@@ -1,8 +1,21 @@
-"""إعدادات مشروع دلّني."""
+"""إعدادات مشروع دلّني.
+
+كل حاجة بتتغير بين التطوير والإنتاج بتيجي من متغيرات البيئة أو من ملف .env
+(بيتقري تلقائيًا لو موجود). شوف .env.example.
+"""
 import os
+import sys
 from pathlib import Path
 
+import dj_database_url
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# ملف .env اختياري؛ متغيرات البيئة الحقيقية ليها الأولوية عليه.
+load_dotenv(BASE_DIR / ".env", override=False)
+
+TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
 
 
 def env_bool(name, default):
@@ -12,17 +25,22 @@ def env_bool(name, default):
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
-# مفتاح التطوير الافتراضي بيشتغل محليًا بس. في الإنتاج لازم تحدد DJANGO_SECRET_KEY.
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "dev-only-insecure-key-change-me-7f3b1c9a4e2d8b6f0a5c3e7d1b9f4a2c",
-)
+def env_list(name, default=""):
+    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
 DEBUG = env_bool("DJANGO_DEBUG", True)
-ALLOWED_HOSTS = [
-    host.strip()
-    for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
-    if host.strip()
-]
+
+# مفتاح التطوير الافتراضي بيشتغل محليًا بس. في الإنتاج لازم تحدد DJANGO_SECRET_KEY.
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise RuntimeError("DJANGO_SECRET_KEY لازم يتحدد لما DJANGO_DEBUG=0")
+    SECRET_KEY = "dev-only-insecure-key-change-me-7f3b1c9a4e2d8b6f0a5c3e7d1b9f4a2c"
+
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
+# مثال: https://dallni.com,https://www.dallni.com
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -31,12 +49,14 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "core",
     "accounts",
     "shops",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -64,12 +84,38 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "dallni.wsgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+# ---------------------------------------------------------------------------
+# قاعدة البيانات
+# DATABASE_URL موجود  → PostgreSQL (Supabase). استخدم رابط "Session pooler"
+#                        من Supabase (port 5432) لأنه بيشتغل على IPv4.
+# DATABASE_URL مش موجود → SQLite محلي (للتجربة السريعة والاختبارات).
+# ---------------------------------------------------------------------------
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+if DATABASE_URL and not TESTING:
+    DATABASES = {
+        "default": dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=int(os.environ.get("DB_CONN_MAX_AGE", "60")),
+            conn_health_checks=True,
+            ssl_require=env_bool("DB_SSL_REQUIRE", True),
+        )
     }
-}
+    # Supabase "Transaction pooler" (port 6543) مبيدعمش server-side cursors.
+    if DATABASES["default"].get("PORT") in (6543, "6543"):
+        DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
+        DATABASES["default"]["CONN_MAX_AGE"] = 0
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
+
+# الاختبارات بتشتغل على SQLite دايمًا عشان تبقى سريعة ومتلمسش Supabase.
+# لو عايز تختبر على Postgres: TEST_DATABASE_URL=postgres://... python manage.py test
+if TESTING and os.environ.get("TEST_DATABASE_URL"):
+    DATABASES = {"default": dj_database_url.parse(os.environ["TEST_DATABASE_URL"])}
 
 AUTH_USER_MODEL = "accounts.User"
 
@@ -89,8 +135,70 @@ TIME_ZONE = "Africa/Cairo"
 USE_I18N = True
 USE_TZ = True
 
+# ---------------------------------------------------------------------------
+# الملفات الثابتة (WhiteNoise بيقدّمها في الإنتاج من غير nginx)
+# ---------------------------------------------------------------------------
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# في الإنتاج: ملفات مضغوطة بأسماء فيها hash (كاش طويل). محتاجة collectstatic قبل التشغيل.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": (
+            "django.contrib.staticfiles.storage.StaticFilesStorage"
+            if DEBUG or TESTING
+            else "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        )
+    },
+}
+
+# في التطوير WhiteNoise بيقرا من static/ مباشرة من غير collectstatic
+WHITENOISE_USE_FINDERS = DEBUG or TESTING
+WHITENOISE_AUTOREFRESH = DEBUG or TESTING
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# ---------------------------------------------------------------------------
+# الكاش: بيستخدمه الـ rate limiting وكاش الصفحة الرئيسية.
+# DJANGO_CACHE=db → كاش في قاعدة البيانات، مشترك بين كل عمليات gunicorn
+#                   (محتاج مرة واحدة: python manage.py createcachetable)
+# غير كده       → كاش في الذاكرة (كفاية للتطوير)
+# ---------------------------------------------------------------------------
+if os.environ.get("DJANGO_CACHE") == "db" and not TESTING:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": "dallni_cache",
+        }
+    }
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# عدد عناصر الصفحة الواحدة في القوايم العامة
+PAGE_SIZE = 20
+
+# ---------------------------------------------------------------------------
+# الأمان في الإنتاج (بيتفعل لوحده لما DEBUG=0)
+# ---------------------------------------------------------------------------
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env_bool("DJANGO_SSL_REDIRECT", True)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "2592000"))  # 30 يوم
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 30  # أصحاب المحلات يفضلوا مسجلين شهر
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "INFO" if not DEBUG else "WARNING"},
+    "loggers": {
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+    },
+}

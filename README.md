@@ -9,10 +9,11 @@
 ## المتطلبات
 
 - ويندوز 10 أو 11.
-- Python 3.10 أو أحدث (اتأكد بفتح PowerShell وكتابة `python --version`).
-- مش محتاج إنترنت بعد التثبيت: الخطوط (Almarai و Manrope) موجودة جوه المشروع نفسه.
+- **Python 3.12 أو أحدث** (اتأكد بفتح PowerShell وكتابة `python --version`). المشروع متجرّب على Python 3.14.
+- المشروع شغال على **Django 6.1.4** (أحدث إصدار)، وقاعدة البيانات في الإنتاج **Supabase (PostgreSQL)**.
+- الخطوط (Almarai و Manrope) موجودة جوه المشروع نفسه.
 
-> ملاحظة عن إصدار Django: المشروع متجرّب على **Django 5.2.20** (إصدار LTS). أحدث إصدار من Django دلوقتي هو 6.1، لكنه محتاج Python 3.12 أو أحدث، فلو عندك إصدار بايثون أقدم التزم بـ 5.2. ملف `requirements.txt` فيه الإصدار المتجرّب.
+> نصيحة: حط المشروع في فولدر **برا OneDrive** (مثلًا `C:\dev\dallni`)، لأن مزامنة OneDrive بتلخبط ملفات قاعدة البيانات والبيئة الافتراضية.
 
 ---
 
@@ -120,26 +121,55 @@
 
 ---
 
-## إعدادات البيئة (اختياري في التطوير، مهم في الإنتاج)
+## إعدادات البيئة (ملف `.env`)
 
-المشروع بيقرا الإعدادات من متغيرات البيئة، وبيستخدم قيم تطوير آمنة لو مش موجودة:
+انسخ `.env.example` باسم `.env` وعدّل القيم. المشروع بيقرا `.env` تلقائيًا، ومتغيرات البيئة الحقيقية ليها الأولوية عليه.
+
+```powershell
+Copy-Item .env.example .env
+```
 
 | المتغير | الافتراضي | وظيفته |
 | --- | --- | --- |
-| `DJANGO_SECRET_KEY` | مفتاح تطوير غير آمن | مفتاح التشفير. **لازم** تحدده في الإنتاج. |
-| `DJANGO_DEBUG` | `1` | `1` بيوريك تفاصيل الأخطاء، و`0` للإنتاج. |
+| `DJANGO_DEBUG` | `1` | `1` للتطوير، و`0` للإنتاج (بيشغّل HTTPS والكوكيز الآمنة). |
+| `DJANGO_SECRET_KEY` | مفتاح تطوير | **إجباري** لما `DJANGO_DEBUG=0`. |
 | `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | الدومينات المسموح لها، مفصولة بفاصلة. |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | فاضي | في الإنتاج: `https://دومينك`. |
+| `DATABASE_URL` | فاضي = SQLite | رابط Supabase (شوف الجزء اللي جاي). |
+| `DJANGO_CACHE` | فاضي = ذاكرة | `db` في الإنتاج عشان الكاش يبقى مشترك. |
 
-مثال في PowerShell قبل تشغيل السيرفر:
+---
+
+## الربط بـ Supabase
+
+1. اعمل مشروعين على [supabase.com](https://supabase.com): واحد للتجربة (`dallni-dev`) وواحد للموقع الحقيقي (`dallni-prod`). اختار region قريبة من مصر، زي Frankfurt (eu-central-1).
+2. من المشروع: **Connect** ← **Session pooler** وانسخ الرابط (بيشتغل على IPv4، على عكس الـ Direct connection). حط كلمة سر قاعدة البيانات مكان `[YOUR-PASSWORD]`.
+3. حطه في `.env`:
+
+   ```
+   DATABASE_URL=postgresql://postgres.xxxx:PASSWORD@aws-0-eu-central-1.pooler.supabase.com:5432/postgres
+   ```
+
+4. اعمل الجداول وحساب الأدمن:
+
+   ```powershell
+   python manage.py migrate
+   python manage.py createsuperuser
+   ```
+
+**الأمان:** Supabase بيفتح الجداول للـ Data API بمفتاح الـ anon. المشروع بيقفلها تلقائيًا بعد كل `migrate` (بيفعّل Row Level Security على كل الجداول)، ولو عايز تعملها يدوي: `python manage.py lock_tables`. وكمان الأحسن تقفل الـ Data API نفسه من **Project Settings ← Data API** لأن Django مش محتاجه.
+
+لو `DATABASE_URL` فاضي المشروع بيشتغل على SQLite محلي، وده كويس للتجربة السريعة من غير نت.
+
+---
+
+## الاختبارات
 
 ```powershell
-$env:DJANGO_SECRET_KEY = "اكتب-هنا-مفتاح-طويل-وعشوائي"
-$env:DJANGO_DEBUG = "0"
-$env:DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"
-python manage.py runserver
+python manage.py test
 ```
 
-ملف `.env.example` موجود للتوثيق بس — المشروع **مبيقراش** ملف `.env` تلقائيًا، فلازم تحدد المتغيرات في البيئة زي المثال اللي فوق.
+الاختبارات بتشتغل على SQLite مؤقت ومبتلمسش Supabase. لازم كلها تعدّي قبل أي تعديل يترفع.
 
 ---
 
@@ -154,9 +184,13 @@ dallni/
 ├─ README.md
 ├─ CLAUDE.md              # ملخص المشروع لأي مساعد برمجي (Claude Code)
 ├─ dallni/                # إعدادات المشروع
-│  ├─ settings.py         # الإعدادات، قراءة متغيرات البيئة، المنطقة الزمنية
+│  ├─ settings.py         # الإعدادات من .env: قاعدة البيانات، الكاش، أمان الإنتاج
 │  ├─ urls.py             # الروابط الرئيسية + /admin/ + /favicon.ico
 │  └─ wsgi.py / asgi.py
+├─ core/                  # أدوات مشتركة
+│  ├─ text.py             # توحيد الحروف العربي للبحث
+│  ├─ ratelimit.py        # حد لعدد المحاولات (دخول، تسجيل، إعلانات)
+│  └─ supabase.py         # قفل الجداول (RLS) على Supabase
 ├─ accounts/              # الحسابات: تسجيل، دخول، خروج
 │  ├─ models.py           # User برقم الموبايل بدل اسم المستخدم + تطبيع الأرقام
 │  ├─ forms.py            # SignUpForm و PhoneLoginForm
@@ -197,7 +231,9 @@ dallni/
 
 ## ملاحظات مهمة
 
-- قاعدة البيانات SQLite (`db.sqlite3`) وبتتولد أول مرة مع `migrate`، ومش متضمنة في المشروع ولا في git.
+- قاعدة البيانات Supabase (PostgreSQL) لو `DATABASE_URL` متحدد، وإلا SQLite محلي (`db.sqlite3`) مش متضمن في git.
+- البحث بيوحّد الحروف: "صيدليه" بتلاقي "صيدلية"، و"احمد" بتلاقي "أحمد".
+- الصفحة الرئيسية ولوحة الإعلانات بيعرضوا 20 عنصر في الصفحة.
 - الموقع RTL بالكامل (`dir="rtl" lang="ar"`)، وكل الكلام بالعربي، وأصغر مساحة للزرار 44 بكسل.
 - الألوان كلها متغيرات CSS في أول `static/css/style.css` (الأساسي `#0FB981`، الثانوي `#0EA5E9`، الخلفية الناعمة `#D9F6EC`، النص `#0F172A`).
 - مفيش أي إطار عمل CSS (لا Tailwind ولا غيره) — CSS مكتوب بإيدنا.
@@ -224,5 +260,7 @@ dallni/
 | `python` مش معروف | ثبّت Python من python.org وفعّل خيار "Add python.exe to PATH". |
 | `Activate.ps1 cannot be loaded` | `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` وبعدها فعّل البيئة تاني. |
 | `Port 8000 is already in use` | `python manage.py runserver 8001` أو اقفل البرنامج اللي شغال على المنفذ. |
-| الصفحة بتبان من غير تنسيق | اتأكد إنك مشغّل `runserver` من فولدر المشروع، وإن `DEBUG=1` في التطوير. |
+| الصفحة بتبان من غير تنسيق | في التطوير اتأكد إن `DJANGO_DEBUG=1`. في الإنتاج لازم `python manage.py collectstatic` الأول. |
+| `could not translate host name` أو timeout مع Supabase | استخدم رابط **Session pooler** مش Direct connection. |
+| "محاولات دخول كتير" | استنى ربع ساعة، أو امسح الكاش بإعادة تشغيل السيرفر في التطوير. |
 | نسيت كلمة سر الأدمن | `python manage.py changepassword 01000000000` |

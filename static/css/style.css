@@ -388,6 +388,18 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .toggle--on .toggle__dot { background: var(--primary); box-shadow: 0 0 0 4px rgba(15,185,129,.18); }
 .result-count { font-size: 13.5px; color: var(--muted); }
 
+/* التنقل بين الصفحات */
+.pager {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.pager .btn { min-height: var(--tap); }
+.pager > :last-child { justify-self: end; }
+.pager__info { font-size: 13.5px; color: var(--muted); white-space: nowrap; }
+
 /* ---------- كارت المحل ---------- */
 .shop-list {
   display: grid;
