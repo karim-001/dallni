@@ -34,7 +34,7 @@
     <a class="btn btn--primary" href="{{ shop.tel_link }}">
       {% include "partials/icons.html" with name="phone" %}اتصل بالمحل
     </a>
-    <a class="btn btn--whatsapp" href="{{ shop.whatsapp_link }}" target="_blank" rel="noopener">
+    <a class="btn btn--ghost" href="{{ shop.whatsapp_link }}" target="_blank" rel="noopener">
       {% include "partials/icons.html" with name="whatsapp" %}واتساب
     </a>
   </div>
@@ -42,7 +42,7 @@
 
 <section class="section">
   <div class="section__head"><h2 class="section__title">بيانات المحل</h2></div>
-  <div class="card" style="padding: 4px 16px;">
+  <div class="card card--list">
     <div class="info-list">
       <div class="info">
         <span class="info__icon">{% include "partials/icons.html" with name="phone" %}</span>
@@ -80,7 +80,7 @@
 
 <section class="section">
   <div class="section__head"><h2 class="section__title">مواعيد العمل</h2></div>
-  <div class="card" style="padding: 6px 8px;">
+  <div class="card card--hours">
     <div class="hours">
       {% for weekday, day_name, row in hours %}
         <div class="hours__row{% if weekday == today %} hours__row--today{% endif %}">
@@ -99,9 +99,9 @@
 <section class="section">
   <div class="section__head">
     <h2 class="section__title">المنتجات والأسعار</h2>
-    {% if products %}<span class="small muted">{{ products|length }} منتج</span>{% endif %}
+    {% if products %}<span class="small muted">{{ products|length|count_ar:"منتج,منتجين,منتجات" }}</span>{% endif %}
   </div>
-  <div class="card" style="padding: 6px 16px;">
+  <div class="card card--list">
     {% if products %}
       <div class="products">
         {% for product in products %}
@@ -115,7 +115,7 @@
         {% endfor %}
       </div>
     {% else %}
-      <p class="muted" style="padding: 14px 0;">صاحب المحل لسه مضافش منتجات.</p>
+      <p class="muted card__empty">صاحب المحل لسه مضافش منتجات.</p>
     {% endif %}
     <p class="updated-line">آخر تحديث: {{ shop.updated_at|ar_datetime }}</p>
   </div>

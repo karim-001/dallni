@@ -17,7 +17,7 @@
   {% csrf_token %}
 
   <div class="card form-card">
-    <h2 class="section__title" style="margin-bottom: 14px;">بيانات المحل</h2>
+    <h2 class="section__title mb-16">بيانات المحل</h2>
 
     {% if form.non_field_errors %}
       {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
@@ -37,7 +37,7 @@
 
   <div class="card form-card">
     <h2 class="section__title">مواعيد العمل</h2>
-    <p class="field__hint" style="margin-bottom: 12px;">
+    <p class="field__hint mb-12">
       حدّد ميعاد الفتح والقفل لكل يوم. لو المحل بيقفل بعد نص الليل، خلي ميعاد القفل أصغر من ميعاد الفتح (مثلًا من 6 م إلى 2 ص).
     </p>
 

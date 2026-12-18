@@ -1,6 +1,6 @@
 from django import template
 
-from shops.formatting import fmt_datetime, fmt_money, fmt_time
+from shops.formatting import fmt_count, fmt_datetime, fmt_money, fmt_time
 
 register = template.Library()
 
@@ -18,3 +18,9 @@ def clock(value):
 @register.filter
 def ar_datetime(value):
     return fmt_datetime(value)
+
+
+@register.filter
+def count_ar(value, forms):
+    """{{ n|count_ar:"محل,محلين,محلات" }}"""
+    return fmt_count(value, forms)

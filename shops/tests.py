@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from accounts.models import User
 
+from .formatting import fmt_count
 from .forms import ProductForm
 from .models import Notice, OpeningHours, Product, Shop
 
@@ -193,3 +194,14 @@ class NoticeTests(TestCase):
         for i in range(7):
             self.client.post(reverse("notices"), {"title": f"t{i}", "body": "b"})
         self.assertEqual(Notice.objects.count(), 5)
+
+
+class CountTests(TestCase):
+    def test_egyptian_counting(self):
+        forms = "نتيجة,نتيجتين,نتايج"
+        self.assertEqual(fmt_count(1, forms), "نتيجة واحدة")
+        self.assertEqual(fmt_count(2, forms), "نتيجتين")
+        self.assertEqual(fmt_count(10, forms), "10 نتايج")
+        self.assertEqual(fmt_count(11, forms), "11 نتيجة")
+        self.assertEqual(fmt_count(0, forms), "0 نتيجة")
+        self.assertEqual(fmt_count(1, "محل,محلين,محلات"), "محل واحد")

@@ -20,7 +20,7 @@
         <span>دلّني</span>
       </a>
       <nav class="topbar__nav" aria-label="التنقل الرئيسي">
-        <a class="navlink{% if request.resolver_match.url_name == 'home' %} navlink--active{% endif %}" href="{% url 'home' %}">الرئيسية</a>
+        <a class="navlink navlink--home{% if request.resolver_match.url_name == 'home' %} navlink--active{% endif %}" href="{% url 'home' %}">الرئيسية</a>
         <a class="navlink{% if request.resolver_match.url_name == 'notices' %} navlink--active{% endif %}" href="{% url 'notices' %}">الإعلانات</a>
         {% if user.is_authenticated %}
           <a class="navlink{% if request.resolver_match.url_name == 'my_shop' %} navlink--active{% endif %}" href="{% url 'my_shop' %}">متجري</a>

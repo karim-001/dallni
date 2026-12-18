@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% load dallni %}
 {% block title %}دلّني — اعرف مين فاتح دلوقتي{% endblock %}
 
 {% block content %}
 <section class="hero">
-  <span class="hero__kicker">{% include "partials/icons.html" with name="pin" %}دليل محلات بلدك</span>
+  <p class="hero__kicker">{% include "partials/icons.html" with name="pin" %}دليل محلات بلدك</p>
   <h1 class="hero__title">اعرف مين فاتح دلوقتي، ووصل للي محتاجه في دقيقة</h1>
   <p class="hero__sub">صيدليات، مطاعم، سوبر ماركت، مخابز، كافيهات وصنايعية — كلهم في مكان واحد، بمواعيدهم وأرقامهم.</p>
 
@@ -18,11 +19,10 @@
     <button class="btn btn--primary search__btn" type="submit">دوّر</button>
   </form>
 
-  <div class="stats">
-    <span class="stat"><strong>{{ shop_count }}</strong> محل مسجّل</span>
-    <span class="stat"><strong>{{ verified_count }}</strong> محل موثّق</span>
-  </div>
-  <p class="stats-note">المواعيد بتتحدّث من أصحاب المحلات</p>
+  <p class="stats">
+    <span>{{ shop_count|count_ar:"محل,محلين,محلات" }} في الدليل · الموثّق منها <span class="num">{{ verified_count }}</span></span>
+    <span class="stats__note">المواعيد بتتحدّث من أصحاب المحلات</span>
+  </p>
 </section>
 
 <nav class="chips" aria-label="فلترة المحلات حسب النوع">
@@ -37,7 +37,7 @@
      aria-pressed="{{ open_only|yesno:'true,false' }}">
     <span class="toggle__dot"></span>مفتوح دلوقتي
   </a>
-  <span class="result-count">{{ result_count }} نتيجة</span>
+  <span class="result-count">{{ result_count|count_ar:"نتيجة,نتيجتين,نتايج" }}</span>
 </div>
 
 {% if cards %}

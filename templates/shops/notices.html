@@ -11,7 +11,7 @@
 {% if user.is_authenticated %}
   <form method="post" class="card form-card">
     {% csrf_token %}
-    <h2 class="section__title" style="margin-bottom: 12px;">اكتب إعلانك</h2>
+    <h2 class="section__title mb-12">اكتب إعلانك</h2>
     {% if form.non_field_errors %}
       {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     {% endif %}
@@ -25,7 +25,7 @@
     <div class="form-actions">
       <button class="btn btn--primary" type="submit">أرسل الإعلان للمراجعة</button>
     </div>
-    <p class="field__hint" style="margin-top: 10px;">الإعلان مش بينشر على طول: بيفضل "قيد المراجعة" لحد ما الإدارة تعتمده.</p>
+    <p class="field__hint mt-12">الإعلان مش بينشر على طول: بيفضل "قيد المراجعة" لحد ما الإدارة تعتمده.</p>
   </form>
 
   {% if mine %}
@@ -47,8 +47,8 @@
   {% endif %}
 {% else %}
   <div class="card form-card">
-    <p style="font-weight: 700;">عايز تنشر إعلان؟</p>
-    <p class="small muted" style="margin-top: 4px;">الإعلانات بتتنشر من حسابات مسجلة، عشان نعرف مين صاحب الإعلان.</p>
+    <p class="strong">عايز تنشر إعلان؟</p>
+    <p class="small muted mt-4">الإعلانات بتتنشر من حسابات مسجلة، عشان نعرف مين صاحب الإعلان.</p>
     <div class="form-actions">
       <a class="btn btn--primary" href="{% url 'login' %}?next={% url 'notices' %}">سجّل دخول</a>
       <a class="btn btn--ghost" href="{% url 'signup' %}">حساب جديد</a>

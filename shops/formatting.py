@@ -56,3 +56,22 @@ def time_from_string(value):
     if isinstance(value, time):
         return value
     return None
+
+
+def fmt_count(n, forms):
+    """عدد بالعامية المصرية. forms = "مفرد,مثنى,جمع" مثلًا "محل,محلين,محلات".
+
+    1 → محل واحد، 2 → محلين، 3–10 → 3 محلات، 0 أو 11+ → 11 محل
+    """
+    singular, dual, plural = forms.split(",")
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        return ""
+    if n == 1:
+        return f"{singular} واحد" if not singular.endswith("ة") else f"{singular} واحدة"
+    if n == 2:
+        return dual
+    if 3 <= n <= 10:
+        return f"{n} {plural}"
+    return f"{n} {singular}"
