@@ -247,4 +247,4 @@ Index `notice_public_idx` on `(is_approved, -created_at)`.
 - Supabase: use the **Session pooler** URL (IPv4). The Direct connection is IPv6-only and fails on most Windows/home networks and many hosts.
 - New tables get RLS on the next `migrate` automatically; tables created outside migrations (e.g. `createcachetable`) need `python manage.py lock_tables`.
 - On Windows consoles, management commands that print Arabic may need `$env:PYTHONIOENCODING="utf-8"` when output is piped.
-- The project folder sits in OneDrive; recommend moving it out (SQLite and `.venv` do not like sync). A second, unused `venv/` folder (old `pip freeze` environment) exists next to `.venv/`; the project uses `.venv/`.
+- The project folder sits in OneDrive; recommend moving it out (SQLite and `.venv` do not like sync). The only virtual environment is `.venv/` (an old `venv/` was deleted on 2026-12-18).
