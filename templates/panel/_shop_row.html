@@ -1,0 +1,30 @@
+{% load dallni %}
+<li class="review-row">
+  <div class="review-row__main">
+    <div class="review-row__title">
+      <a href="{% url 'shop_detail' shop.pk %}" target="_blank" rel="noopener">{{ shop.name }}</a>
+      {% if shop.is_verified %}
+        <span class="badge badge--verified">{% include "partials/icons.html" with name="verified" %}موثّق</span>
+      {% else %}
+        <span class="badge badge--pending">مستني التوثيق</span>
+      {% endif %}
+    </div>
+    <p class="review-row__meta">{{ shop.get_category_display }} · {{ shop.address }}</p>
+    <p class="review-row__meta">
+      صاحبه: {{ shop.owner.display_name }} ·
+      <a class="phone-number" href="tel:{{ shop.owner.phone }}">{{ shop.owner.phone }}</a> ·
+      اتسجّل {{ shop.created_at|ar_datetime }}
+    </p>
+  </div>
+  <form method="post" action="{% url 'panel:shop_verify' shop.pk %}" class="review-row__actions">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    {% if shop.is_verified %}
+      <button class="btn btn--ghost btn--sm" name="verify" value="0" type="submit">شيل التوثيق</button>
+    {% else %}
+      <button class="btn btn--primary btn--sm" name="verify" value="1" type="submit">
+        {% include "partials/icons.html" with name="check" %}وثّق
+      </button>
+    {% endif %}
+  </form>
+</li>

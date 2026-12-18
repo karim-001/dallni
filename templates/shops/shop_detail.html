@@ -5,119 +5,239 @@
 {% block content %}
 <a class="backlink" href="{% url 'home' %}">{% include "partials/icons.html" with name="back" %}رجوع للبحث</a>
 
-<article class="card detail-hero">
-  <div class="detail-hero__head">
-    <div>
-      <h1 class="detail-hero__name">{{ shop.name }}</h1>
-      <div class="detail-hero__meta">
+<div class="shop-page">
+
+  {# ---------- رأس الصفحة: الاسم والحالة والتواصل ---------- #}
+  <header class="card shop-hero">
+    <div class="shop-hero__main">
+      <div class="shop-hero__tags">
         <span class="tag">{{ shop.get_category_display }}</span>
-        {% if shop.is_verified %}
-          <span class="badge badge--verified">{% include "partials/icons.html" with name="check" %}موثّق</span>
-        {% else %}
-          <span class="badge badge--pending">قيد المراجعة</span>
-        {% endif %}
+        {% if not shop.is_verified %}<span class="badge badge--pending">قيد المراجعة</span>{% endif %}
       </div>
-    </div>
-  </div>
 
-  <p class="status {% if state.is_open %}status--open{% else %}status--closed{% endif %}">
-    <span class="status__dot"></span>
-    {{ state.label }}
-    <span class="status__detail">· {{ state.detail }}</span>
-  </p>
+      <h1 class="shop-hero__name">
+        {{ shop.name }}{% if shop.is_verified %}<span class="verified verified--lg" title="محل موثّق من إدارة دلّني">{% include "partials/icons.html" with name="verified" %}<span class="sr-only">موثّق</span></span>{% endif %}
+      </h1>
 
-  {% if shop.description %}
-    <p class="detail-hero__desc">{{ shop.description }}</p>
-  {% endif %}
-
-  <div class="detail-actions">
-    <a class="btn btn--primary" href="{{ shop.tel_link }}">
-      {% include "partials/icons.html" with name="phone" %}اتصل بالمحل
-    </a>
-    <a class="btn btn--ghost" href="{{ shop.whatsapp_link }}" target="_blank" rel="noopener">
-      {% include "partials/icons.html" with name="whatsapp" %}واتساب
-    </a>
-  </div>
-</article>
-
-<section class="section">
-  <div class="section__head"><h2 class="section__title">بيانات المحل</h2></div>
-  <div class="card card--list">
-    <div class="info-list">
-      <div class="info">
-        <span class="info__icon">{% include "partials/icons.html" with name="phone" %}</span>
-        <div>
-          <div class="info__label">التليفون</div>
-          <div class="info__value phone-number"><a href="{{ shop.tel_link }}">{{ shop.phone }}</a></div>
-        </div>
-      </div>
-      {% if shop.whatsapp %}
-      <div class="info">
-        <span class="info__icon">{% include "partials/icons.html" with name="whatsapp" %}</span>
-        <div>
-          <div class="info__label">واتساب</div>
-          <div class="info__value phone-number"><a href="{{ shop.whatsapp_link }}" target="_blank" rel="noopener">{{ shop.whatsapp }}</a></div>
-        </div>
-      </div>
+      {% if shop.rating_count %}
+        <a class="rating-line" href="#reviews">
+          {% include "partials/stars.html" with value=shop.rating_avg %}
+          <span class="rating-line__value">{{ shop.rating_avg|rating }}</span>
+          <span class="rating-line__count">({{ shop.rating_count|count_ar:"تقييم,تقييمين,تقييمات" }})</span>
+        </a>
+      {% else %}
+        <a class="rating-line rating-line--empty" href="#reviews">لسه مفيش تقييمات · كن أول واحد يقيّم</a>
       {% endif %}
-      <div class="info">
-        <span class="info__icon">{% include "partials/icons.html" with name="pin" %}</span>
-        <div>
-          <div class="info__label">العنوان</div>
-          <div class="info__value">{{ shop.address }}</div>
-        </div>
-      </div>
-      <div class="info">
-        <span class="info__icon">{% include "partials/icons.html" with name="clock" %}</span>
-        <div>
-          <div class="info__label">الحالة دلوقتي</div>
-          <div class="info__value">{{ state.label }} — {{ state.detail }}</div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
 
-<section class="section">
-  <div class="section__head"><h2 class="section__title">مواعيد العمل</h2></div>
-  <div class="card card--hours">
-    <div class="hours">
-      {% for weekday, day_name, row in hours %}
-        <div class="hours__row{% if weekday == today %} hours__row--today{% endif %}">
-          <span class="hours__day">{{ day_name }}{% if weekday == today %}<span class="hours__today-badge">النهاردة</span>{% endif %}</span>
-          {% if row and not row.is_closed and row.open_time and row.close_time %}
-            <span class="hours__time">{{ row.open_time|clock }} – {{ row.close_time|clock }}</span>
-          {% else %}
-            <span class="hours__closed">مقفول</span>
-          {% endif %}
-        </div>
-      {% endfor %}
-    </div>
-  </div>
-</section>
+      <p class="shop-hero__address">{% include "partials/icons.html" with name="pin" %}{{ shop.address }}</p>
 
-<section class="section">
-  <div class="section__head">
-    <h2 class="section__title">المنتجات والأسعار</h2>
-    {% if products %}<span class="small muted">{{ products|length|count_ar:"منتج,منتجين,منتجات" }}</span>{% endif %}
-  </div>
-  <div class="card card--list">
+      <p class="status {% if state.is_open %}status--open{% else %}status--closed{% endif %}">
+        <span class="status__dot"></span>
+        {{ state.label }}
+        <span class="status__detail">· {{ state.detail }}</span>
+      </p>
+
+      {% if shop.description %}
+        <p class="shop-hero__desc">{{ shop.description }}</p>
+      {% endif %}
+    </div>
+
+    <div class="shop-hero__actions">
+      <a class="btn btn--primary" href="{{ shop.tel_link }}">
+        {% include "partials/icons.html" with name="phone" %}اتصل بالمحل
+      </a>
+      <a class="btn btn--ghost" href="{{ shop.whatsapp_link }}" target="_blank" rel="noopener">
+        {% include "partials/icons.html" with name="whatsapp" %}واتساب
+      </a>
+    </div>
+  </header>
+
+  {# ---------- المنتجات ---------- #}
+  <section class="card block shop-page__products" aria-labelledby="products-title">
+    <div class="block__head">
+      <h2 class="block__title" id="products-title">المنتجات والأسعار</h2>
+      {% if products %}<span class="block__meta">{{ products|length|count_ar:"منتج,منتجين,منتجات" }}</span>{% endif %}
+    </div>
+
     {% if products %}
-      <div class="products">
+      <ul class="product-list">
         {% for product in products %}
-          <div class="product">
-            <div>
-              <div class="product__name">{{ product.name }}</div>
-              {% if product.note %}<div class="product__note">{{ product.note }}</div>{% endif %}
+          <li class="product-row" id="product-{{ product.pk }}">
+            {% if product.image %}
+              <a class="product-row__media" href="{{ product.image.url }}" target="_blank" rel="noopener">
+                <img src="{{ product.image.url }}" alt="{{ product.name }}" loading="lazy">
+              </a>
+            {% endif %}
+            <div class="product-row__body">
+              <div class="product-row__top">
+                <h3 class="product-row__name">{{ product.name }}</h3>
+                <p class="product-row__price">{{ product.price|money }} <span>ج.م</span></p>
+              </div>
+              {% if product.note %}<p class="product-row__note">{{ product.note }}</p>{% endif %}
+
+              <div class="product-row__rating">
+                {% if product.rating_count %}
+                  {% include "partials/stars.html" with value=product.rating_avg size="sm" %}
+                  <span class="product-row__score">{{ product.rating_avg|rating }}</span>
+                  <span class="muted">({{ product.rating_count }})</span>
+                {% else %}
+                  <span class="muted">من غير تقييم</span>
+                {% endif %}
+
+                {% if not is_owner %}
+                  <details class="rate">
+                    <summary class="rate__toggle">
+                      {% if product.my_rating %}تقييمك {{ product.my_rating }} من 5 · غيّره{% else %}قيّم المنتج{% endif %}
+                    </summary>
+                    {% if user.is_authenticated %}
+                      <form class="rate__form" method="post" action="{% url 'product_rate' product.pk %}">
+                        {% csrf_token %}
+                        {% include "partials/star_input.html" with prefix=product.pk selected=product.my_rating label="تقييم "|add:product.name %}
+                        <button class="btn btn--primary btn--sm" type="submit">احفظ</button>
+                      </form>
+                    {% else %}
+                      <p class="rate__login"><a class="link" href="{{ login_url }}">ادخل بحسابك</a> عشان تقيّم.</p>
+                    {% endif %}
+                  </details>
+                {% endif %}
+              </div>
             </div>
-            <div class="product__price">{{ product.price|money }} <span>ج.م</span></div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted block__empty">صاحب المحل لسه مضافش منتجات.</p>
+    {% endif %}
+  </section>
+
+  {# ---------- الجنب: التواصل والمواعيد ---------- #}
+  <aside class="shop-page__aside">
+    <section class="card block" aria-labelledby="contact-title">
+      <h2 class="block__title" id="contact-title">التواصل والعنوان</h2>
+      <div class="info-list">
+        <a class="info" href="{{ shop.tel_link }}">
+          <span class="info__icon">{% include "partials/icons.html" with name="phone" %}</span>
+          <span>
+            <span class="info__label">التليفون</span>
+            <span class="info__value phone-number">{{ shop.phone }}</span>
+          </span>
+        </a>
+        <a class="info" href="{{ shop.whatsapp_link }}" target="_blank" rel="noopener">
+          <span class="info__icon">{% include "partials/icons.html" with name="whatsapp" %}</span>
+          <span>
+            <span class="info__label">واتساب</span>
+            <span class="info__value phone-number">{{ shop.whatsapp|default:shop.phone }}</span>
+          </span>
+        </a>
+        <div class="info">
+          <span class="info__icon">{% include "partials/icons.html" with name="pin" %}</span>
+          <span>
+            <span class="info__label">العنوان</span>
+            <span class="info__value">{{ shop.address }}</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card block" aria-labelledby="hours-title">
+      <h2 class="block__title" id="hours-title">مواعيد العمل</h2>
+      <div class="hours">
+        {% for weekday, day_name, row in hours %}
+          <div class="hours__row{% if weekday == today %} hours__row--today{% endif %}">
+            <span class="hours__day">{{ day_name }}{% if weekday == today %}<span class="hours__today-badge">النهاردة</span>{% endif %}</span>
+            {% if row and not row.is_closed and row.open_time and row.close_time %}
+              <span class="hours__time">{{ row.open_time|clock }} – {{ row.close_time|clock }}</span>
+            {% else %}
+              <span class="hours__closed">مقفول</span>
+            {% endif %}
           </div>
         {% endfor %}
       </div>
-    {% else %}
-      <p class="muted card__empty">صاحب المحل لسه مضافش منتجات.</p>
+      <p class="updated-line">صاحب المحل حدّث البيانات {{ shop.updated_at|ar_datetime }}</p>
+    </section>
+  </aside>
+
+  {# ---------- التقييمات والتعليقات ---------- #}
+  <section class="card block shop-page__reviews" id="reviews" aria-labelledby="reviews-title">
+    <div class="block__head">
+      <h2 class="block__title" id="reviews-title">التقييمات والتعليقات</h2>
+    </div>
+
+    <div class="review-summary">
+      <div class="review-summary__score">
+        <span class="review-summary__value">{% if shop.rating_count %}{{ shop.rating_avg|rating }}{% else %}—{% endif %}</span>
+        {% include "partials/stars.html" with value=shop.rating_avg %}
+        <span class="muted small">{% if shop.rating_count %}{{ shop.rating_count|count_ar:"تقييم,تقييمين,تقييمات" }}{% else %}مفيش تقييمات لسه{% endif %}</span>
+      </div>
+      <ul class="review-summary__bars" aria-label="توزيع النجوم">
+        {% for stars, count in distribution %}
+          <li class="bar-row">
+            <span class="bar-row__label">{{ stars }}{% include "partials/icons.html" with name="star" %}</span>
+            <progress class="bar-row__bar" max="{{ shop.rating_count|default:1 }}" value="{{ count }}">{{ count }}</progress>
+            <span class="bar-row__count">{{ count }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    {# فورم التقييم #}
+    <div class="review-compose">
+      {% if is_owner %}
+        <p class="muted">ده محلك، فمينفعش تقيّمه. التقييمات بتيجي من العملاء.</p>
+      {% elif not user.is_authenticated %}
+        <div class="review-compose__login">
+          <p><strong>جرّبت المحل ده؟</strong> قول رأيك وساعد غيرك.</p>
+          <a class="btn btn--ghost btn--sm" href="{{ login_url }}">ادخل عشان تقيّم</a>
+        </div>
+      {% else %}
+        <form method="post" action="{% url 'review_submit' shop.pk %}" novalidate>
+          {% csrf_token %}
+          <h3 class="review-compose__title">{% if my_review %}تقييمك للمحل{% else %}قيّم المحل{% endif %}</h3>
+          {% for error in review_form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+          <div class="field{% if review_form.rating.errors %} field--error{% endif %}">
+            {% include "partials/star_input.html" with prefix="review" selected=review_form.rating.value label="تقييمك للمحل" %}
+            {% for error in review_form.rating.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+          </div>
+          <div class="field{% if review_form.comment.errors %} field--error{% endif %}">
+            <label class="field__label" for="{{ review_form.comment.id_for_label }}">{{ review_form.comment.label }}</label>
+            {{ review_form.comment }}
+            {% for error in review_form.comment.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+          </div>
+          <div class="review-compose__actions">
+            <button class="btn btn--primary" type="submit">{% if my_review %}احفظ التعديل{% else %}انشر التقييم{% endif %}</button>
+            {% if my_review %}
+              <button class="btn btn--ghost" type="submit" form="delete-review">امسح تقييمي</button>
+            {% endif %}
+          </div>
+        </form>
+        {% if my_review %}
+          <form id="delete-review" method="post" action="{% url 'review_delete' shop.pk %}">{% csrf_token %}</form>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    {# التعليقات #}
+    {% if reviews.object_list %}
+      <ul class="review-list">
+        {% for review in reviews.object_list %}
+          <li class="review">
+            <span class="review__avatar" aria-hidden="true">{{ review.author.public_name|first }}</span>
+            <div class="review__body">
+              <div class="review__head">
+                <span class="review__name">{{ review.author.public_name }}</span>
+                <span class="review__date">{{ review.updated_at|ar_datetime }}</span>
+              </div>
+              {% include "partials/stars.html" with value=review.rating size="sm" %}
+              <p class="review__text">{{ review.comment }}</p>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+      {% include "partials/pager.html" with page=reviews %}
+    {% elif shop.rating_count %}
+      <p class="muted block__empty">فيه تقييمات بالنجوم بس، ومحدش كتب تعليق لسه.</p>
     {% endif %}
-    <p class="updated-line">آخر تحديث: {{ shop.updated_at|ar_datetime }}</p>
-  </div>
-</section>
+  </section>
+
+</div>
 {% endblock %}

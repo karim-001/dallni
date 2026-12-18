@@ -1,0 +1,55 @@
+{% extends "panel/base.html" %}
+{% load dallni %}
+
+{% block panel %}
+<section class="card kpis" aria-label="أرقام سريعة">
+  <a class="kpi{% if tab_counts.shops_pending %} kpi--attention{% endif %}" href="{% url 'panel:shops' %}">
+    <span class="kpi__label">محلات مستنية التوثيق</span>
+    <span class="kpi__value">{{ tab_counts.shops_pending }}</span>
+    <span class="kpi__sub">{% if tab_counts.shops_pending %}<span class="kpi__action">راجعهم</span>{% else %}من {{ shops.total|count_ar:"محل,محلين,محلات" }}{% endif %}</span>
+  </a>
+  <a class="kpi{% if tab_counts.notices_pending %} kpi--attention{% endif %}" href="{% url 'panel:notices' %}">
+    <span class="kpi__label">إعلانات مستنية المراجعة</span>
+    <span class="kpi__value">{{ tab_counts.notices_pending }}</span>
+    <span class="kpi__sub">{% if tab_counts.notices_pending %}<span class="kpi__action">راجعهم</span>{% else %}منشور دلوقتي {{ notices_live }}{% endif %}</span>
+  </a>
+  <div class="kpi">
+    <span class="kpi__label">أصحاب المحلات</span>
+    <span class="kpi__value">{{ users.owners }}</span>
+    <span class="kpi__sub">مستخدمين عاديين {{ users.customers }}</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi__label">حسابات جديدة</span>
+    <span class="kpi__value">{{ users.new_week }}</span>
+    <span class="kpi__sub">آخر 7 أيام · محلات جديدة {{ shops.new_week }}</span>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section__head">
+    <h2 class="section__title">محلات مستنية التوثيق</h2>
+    {% if pending_shops %}<a class="section__link" href="{% url 'panel:shops' %}">كلها</a>{% endif %}
+  </div>
+  {% if pending_shops %}
+    <ul class="card review-list">
+      {% for shop in pending_shops %}{% include "panel/_shop_row.html" %}{% endfor %}
+    </ul>
+  {% else %}
+    <p class="card card--pad muted">مفيش محلات مستنية. كل المحلات اتراجعت.</p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <div class="section__head">
+    <h2 class="section__title">إعلانات مستنية المراجعة</h2>
+    {% if pending_notices %}<a class="section__link" href="{% url 'panel:notices' %}">كلها</a>{% endif %}
+  </div>
+  {% if pending_notices %}
+    <ul class="card review-list">
+      {% for notice in pending_notices %}{% include "panel/_notice_row.html" %}{% endfor %}
+    </ul>
+  {% else %}
+    <p class="card card--pad muted">مفيش إعلانات مستنية المراجعة.</p>
+  {% endif %}
+</section>
+{% endblock %}

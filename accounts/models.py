@@ -96,6 +96,11 @@ class User(AbstractBaseUser, PermissionsMixin):
             self.save(update_fields=["account_type"])
 
     @property
+    def public_name(self):
+        """الاسم اللي بيظهر للناس. رقم الموبايل عمره ما يظهر للعامة."""
+        return self.name or "مستخدم دلّني"
+
+    @property
     def display_name(self):
         return self.name or self.phone
 
@@ -111,7 +116,7 @@ def home_url_for(user):
     from django.urls import reverse
 
     if user.is_staff:
-        return reverse("admin:index")
+        return reverse("panel:index")
     if user.is_owner:
         return reverse("my_shop")
     return reverse("home")

@@ -1,0 +1,5 @@
+{% load dallni %}{# نجوم متوسط التقييم. value = المتوسط، size = sm أو lg (اختياري) #}
+<span class="stars{% if size %} stars--{{ size }}{% endif %}" data-v="{{ value|stars }}" role="img" aria-label="{{ value|rating|default:'0' }} من 5 نجوم">
+  <span class="stars__row">{% for i in "12345" %}{% include "partials/icons.html" with name="star" %}{% endfor %}</span>
+  <span class="stars__row stars__fill" aria-hidden="true">{% for i in "12345" %}{% include "partials/icons.html" with name="star" %}{% endfor %}</span>
+</span>

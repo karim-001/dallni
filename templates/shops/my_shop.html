@@ -54,8 +54,13 @@
           {% for product in products %}
             <tr>
               <td>
-                <div class="strong">{{ product.name }}</div>
-                {% if product.note %}<div class="small muted">{{ product.note }}</div>{% endif %}
+                <div class="table__product">
+                  {% if product.image %}<img class="thumb thumb--sm" src="{{ product.image.url }}" alt="" loading="lazy">{% endif %}
+                  <div>
+                    <div class="strong">{{ product.name }}</div>
+                    {% if product.note %}<div class="small muted">{{ product.note }}</div>{% endif %}
+                  </div>
+                </div>
               </td>
               <td class="table__price">{{ product.price|money }} ج.م</td>
               <td>

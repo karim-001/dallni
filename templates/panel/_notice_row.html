@@ -1,0 +1,38 @@
+{% load dallni %}
+<li class="review-row review-row--notice">
+  <div class="review-row__main">
+    <div class="review-row__title">
+      <span>{{ notice.title }}</span>
+      {% if notice.is_approved %}
+        <span class="badge badge--verified">{% include "partials/icons.html" with name="check" %}منشور</span>
+      {% elif notice.rejected_at %}
+        <span class="badge badge--rejected">مرفوض</span>
+      {% else %}
+        <span class="badge badge--pending">مستني المراجعة</span>
+      {% endif %}
+    </div>
+    <p class="notice__body">{{ notice.body }}</p>
+    {% include "partials/notice_images.html" %}
+    <p class="review-row__meta">
+      {{ notice.author.display_name }} ·
+      <a class="phone-number" href="tel:{{ notice.author.phone }}">{{ notice.author.phone }}</a> ·
+      {{ notice.created_at|ar_datetime }}
+    </p>
+  </div>
+  <div class="review-row__actions">
+    {% if not notice.is_approved %}
+      <form method="post" action="{% url 'panel:notice_approve' notice.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="btn btn--primary btn--sm" type="submit">{% include "partials/icons.html" with name="check" %}انشر</button>
+      </form>
+    {% endif %}
+    {% if not notice.rejected_at %}
+      <form method="post" action="{% url 'panel:notice_reject' notice.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="btn btn--danger btn--sm" type="submit">ارفض</button>
+      </form>
+    {% endif %}
+  </div>
+</li>

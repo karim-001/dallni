@@ -1,0 +1,10 @@
+{# اختيار النجوم من غير JavaScript. prefix = بادئة فريدة للـ id، selected = التقييم الحالي #}
+<div class="star-input" role="radiogroup" aria-label="{{ label|default:'عدد النجوم' }}">
+  {% for v in "54321" %}
+    <input class="star-input__radio" type="radio" name="rating" value="{{ v }}" id="star-{{ prefix }}-{{ v }}"
+           {% if selected|stringformat:"s" == v %}checked{% endif %} required>
+    <label class="star-input__star" for="star-{{ prefix }}-{{ v }}" title="{{ v }} من 5">
+      {% include "partials/icons.html" with name="star" %}<span class="sr-only">{{ v }} من 5</span>
+    </label>
+  {% endfor %}
+</div>

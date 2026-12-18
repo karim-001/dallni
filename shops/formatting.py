@@ -75,3 +75,19 @@ def fmt_count(n, forms):
     if 3 <= n <= 10:
         return f"{n} {plural}"
     return f"{n} {singular}"
+
+
+def fmt_rating(value):
+    """متوسط التقييم برقم عشري واحد: 4.6 (و5 بدل 5.0)."""
+    if value is None:
+        return ""
+    text = f"{float(value):.1f}"
+    return text[:-2] if text.endswith(".0") else text
+
+
+def stars_step(value):
+    """المتوسط مقرّب لأقرب نص نجمة، كرقم من 0 لـ 50 (للـ CSS): 4.3 → 45."""
+    try:
+        return int(round(float(value or 0) * 2)) * 5
+    except (TypeError, ValueError):
+        return 0

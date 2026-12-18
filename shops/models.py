@@ -3,14 +3,15 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import Exists, F, OuterRef, Q
-from django.db.models.signals import post_delete, post_save
+from django.db.models import Avg, Count, Exists, F, OuterRef, Q
+from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 from django.utils import timezone
 
 from accounts.models import normalize_phone
+from core.images import delete_file
 from core.text import normalize_arabic
 
 from .formatting import WEEKDAY_NAMES, WEEKDAY_ORDER, fmt_time
@@ -102,6 +103,9 @@ class Shop(models.Model):
     updated_at = models.DateTimeField("آخر تحديث", auto_now=True)
     # نص البحث المتوحّد (الاسم + النبذة + العنوان + أسماء المنتجات). بيتحدث لوحده.
     search_text = models.TextField("نص البحث", blank=True, default="", editable=False)
+    # متوسط التقييم وعدده: محفوظين هنا عشان الكروت متحسبهمش كل مرة (بيتحدّثوا من الإشارات تحت)
+    rating_avg = models.DecimalField("متوسط التقييم", max_digits=3, decimal_places=2, default=0, editable=False)
+    rating_count = models.PositiveIntegerField("عدد التقييمات", default=0, editable=False)
 
     objects = ShopQuerySet.as_manager()
 
@@ -252,7 +256,10 @@ class Product(models.Model):
         validators=[MinValueValidator(0, "السعر مينفعش يكون بالسالب.")],
     )
     note = models.CharField("ملاحظة (اختياري)", max_length=120, blank=True)
+    image = models.ImageField("صورة المنتج (اختياري)", upload_to="products/", blank=True)
     created_at = models.DateTimeField("تاريخ الإضافة", auto_now_add=True)
+    rating_avg = models.DecimalField("متوسط التقييم", max_digits=3, decimal_places=2, default=0, editable=False)
+    rating_count = models.PositiveIntegerField("عدد التقييمات", default=0, editable=False)
 
     class Meta:
         verbose_name = "منتج"
@@ -275,6 +282,8 @@ class Notice(models.Model):
     is_approved = models.BooleanField("معتمد", default=False)
     created_at = models.DateTimeField("تاريخ الإرسال", auto_now_add=True)
     approved_at = models.DateTimeField("تاريخ الاعتماد", null=True, blank=True)
+    # الإعلان المرفوض بيفضل ظاهر لصاحبه بس، بعلامة "اترفض"
+    rejected_at = models.DateTimeField("تاريخ الرفض", null=True, blank=True)
 
     class Meta:
         verbose_name = "إعلان"
@@ -287,6 +296,24 @@ class Notice(models.Model):
     def __str__(self):
         return self.title
 
+    @property
+    def is_pending(self):
+        return not self.is_approved and self.rejected_at is None
+
+
+class NoticeImage(models.Model):
+    notice = models.ForeignKey(Notice, on_delete=models.CASCADE, related_name="images")
+    image = models.ImageField("الصورة", upload_to="notices/")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "صورة إعلان"
+        verbose_name_plural = "صور الإعلان"
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.image.name
+
 
 @receiver([post_save, post_delete], sender=Product)
 def _product_changed(sender, instance, **kwargs):
@@ -294,3 +321,91 @@ def _product_changed(sender, instance, **kwargs):
     shop = Shop.objects.filter(pk=instance.shop_id).first()
     if shop:
         shop.refresh_search_text()
+
+
+# ---- مسح ملفات الصور القديمة من التخزين ----
+@receiver(post_delete, sender=Product)
+@receiver(post_delete, sender=NoticeImage)
+def _delete_image_file(sender, instance, **kwargs):
+    delete_file(instance.image)
+
+
+@receiver(pre_save, sender=Product)
+def _delete_replaced_product_image(sender, instance, **kwargs):
+    """لو صورة المنتج اتغيرت أو اتشالت، نمسح القديمة."""
+    if not instance.pk:
+        return
+    old = Product.objects.filter(pk=instance.pk).values_list("image", flat=True).first()
+    if old and old != instance.image.name:
+        delete_file(Product(image=old).image)
+
+
+# ---------------------------------------------------------------------------
+# التقييمات
+# ---------------------------------------------------------------------------
+RATING_VALIDATORS = [
+    MinValueValidator(1, "التقييم من 1 لـ 5."),
+    MaxValueValidator(5, "التقييم من 1 لـ 5."),
+]
+RATING_CHOICES = [(i, str(i)) for i in range(5, 0, -1)]
+
+
+class Review(models.Model):
+    """تقييم المحل + تعليق. تقييم واحد لكل حساب على كل محل (لو قيّم تاني بيتعدّل)."""
+
+    shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name="reviews", verbose_name="المحل")
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reviews", verbose_name="صاحب التقييم"
+    )
+    rating = models.PositiveSmallIntegerField("التقييم", choices=RATING_CHOICES, validators=RATING_VALIDATORS)
+    comment = models.TextField("التعليق", max_length=500, blank=True)
+    # بينشر على طول، والإدارة تقدر تخفيه لو مسيء
+    is_hidden = models.BooleanField("مخفي", default=False)
+    created_at = models.DateTimeField("التاريخ", auto_now_add=True)
+    updated_at = models.DateTimeField("آخر تعديل", auto_now=True)
+
+    class Meta:
+        verbose_name = "تقييم محل"
+        verbose_name_plural = "تقييمات المحلات"
+        ordering = ["-updated_at"]
+        constraints = [models.UniqueConstraint(fields=["shop", "author"], name="one_review_per_user")]
+        indexes = [models.Index(fields=["shop", "is_hidden", "-updated_at"], name="review_shop_idx")]
+
+    def __str__(self):
+        return f"{self.shop} — {self.rating}"
+
+
+class ProductRating(models.Model):
+    """تقييم منتج بالنجوم بس. واحد لكل حساب على كل منتج."""
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="ratings", verbose_name="المنتج")
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="product_ratings", verbose_name="صاحب التقييم"
+    )
+    rating = models.PositiveSmallIntegerField("التقييم", choices=RATING_CHOICES, validators=RATING_VALIDATORS)
+    created_at = models.DateTimeField("التاريخ", auto_now_add=True)
+    updated_at = models.DateTimeField("آخر تعديل", auto_now=True)
+
+    class Meta:
+        verbose_name = "تقييم منتج"
+        verbose_name_plural = "تقييمات المنتجات"
+        constraints = [models.UniqueConstraint(fields=["product", "author"], name="one_product_rating_per_user")]
+
+    def __str__(self):
+        return f"{self.product} — {self.rating}"
+
+
+def refresh_rating(model, pk, ratings):
+    """يحسب المتوسط والعدد من جديد ويحفظهم من غير ما يلمس updated_at."""
+    agg = ratings.aggregate(avg=Avg("rating"), count=Count("pk"))
+    model.objects.filter(pk=pk).update(rating_avg=round(agg["avg"] or 0, 2), rating_count=agg["count"])
+
+
+@receiver([post_save, post_delete], sender=Review)
+def _review_changed(sender, instance, **kwargs):
+    refresh_rating(Shop, instance.shop_id, Review.objects.filter(shop_id=instance.shop_id, is_hidden=False))
+
+
+@receiver([post_save, post_delete], sender=ProductRating)
+def _product_rating_changed(sender, instance, **kwargs):
+    refresh_rating(Product, instance.product_id, ProductRating.objects.filter(product_id=instance.product_id))

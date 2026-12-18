@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "core",
     "accounts",
     "shops",
+    "panel",
 ]
 
 MIDDLEWARE = [
@@ -142,8 +143,44 @@ STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 # في الإنتاج: ملفات مضغوطة بأسماء فيها hash (كاش طويل). محتاجة collectstatic قبل التشغيل.
+# ---------------------------------------------------------------------------
+# الصور اللي الناس بترفعها (media)
+# SUPABASE_STORAGE_BUCKET متحدد → Supabase Storage (S3). الـ bucket لازم يبقى Public.
+# مش متحدد → فولدر media/ على الجهاز (للتطوير).
+# ---------------------------------------------------------------------------
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+SUPABASE_STORAGE_BUCKET = os.environ.get("SUPABASE_STORAGE_BUCKET", "").strip()
+if SUPABASE_STORAGE_BUCKET and not TESTING:
+    # مثال: https://abcd.supabase.co  (من Project Settings → API)
+    _supabase_url = os.environ["SUPABASE_URL"].rstrip("/")
+    DEFAULT_FILE_STORAGE_BACKEND = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": SUPABASE_STORAGE_BUCKET,
+            "endpoint_url": f"{_supabase_url}/storage/v1/s3",
+            "region_name": os.environ.get("SUPABASE_S3_REGION", "eu-central-1"),
+            "access_key": os.environ["SUPABASE_S3_ACCESS_KEY_ID"],
+            "secret_key": os.environ["SUPABASE_S3_SECRET_ACCESS_KEY"],
+            # روابط عامة ثابتة من غير توقيع (الـ bucket عام)
+            "custom_domain": f"{_supabase_url.split('://', 1)[1]}/storage/v1/object/public/{SUPABASE_STORAGE_BUCKET}",
+            "querystring_auth": False,
+            "file_overwrite": False,
+            "default_acl": None,
+            "addressing_style": "path",
+            "signature_version": "s3v4",
+            "object_parameters": {"CacheControl": "public, max-age=31536000, immutable"},
+        },
+    }
+else:
+    DEFAULT_FILE_STORAGE_BACKEND = {"BACKEND": "django.core.files.storage.FileSystemStorage"}
+
+# أقصى حجم لصورة واحدة قبل التصغير، وأقصى عدد صور للإعلان
+MAX_UPLOAD_MB = 8
+MAX_NOTICE_IMAGES = 3
+
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "default": DEFAULT_FILE_STORAGE_BACKEND,
     "staticfiles": {
         "BACKEND": (
             "django.contrib.staticfiles.storage.StaticFilesStorage"

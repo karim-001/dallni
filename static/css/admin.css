@@ -1,0 +1,134 @@
+/* ثيم دلّني للوحة Django (/admin/). نفس ألوان وخط الموقع، فاتح دايمًا. */
+html[data-theme="light"],
+html[data-theme="dark"],
+html[data-theme="auto"],
+:root {
+  --primary: #0FB981;
+  --secondary: #0F172A;
+  --accent: #D9F6EC;
+  --primary-fg: #FFFFFF;
+
+  --body-fg: #0F172A;
+  --body-bg: #FFFFFF;
+  --body-quiet-color: #64748B;
+  --body-medium-color: #334155;
+  --body-loud-color: #0F172A;
+
+  --header-color: #0F172A;
+  --header-branding-color: #0F172A;
+  --header-bg: #FFFFFF;
+  --header-link-color: #334155;
+
+  --breadcrumbs-fg: #64748B;
+  --breadcrumbs-link-fg: #0B8F64;
+  --breadcrumbs-bg: #F6F8FA;
+
+  --link-fg: #0B8F64;
+  --link-hover-color: #0F172A;
+  --link-selected-fg: #0B8F64;
+
+  --hairline-color: #E7ECF1;
+  --border-color: #D5DCE4;
+  --error-fg: #B42318;
+
+  --message-success-bg: #D9F6EC;
+  --message-warning-bg: #FEF3C7;
+  --message-error-bg: #FEE4E2;
+  --message-info-bg: #E0F2FE;
+
+  --darkened-bg: #F6F8FA;
+  --selected-bg: #EEF2F6;
+  --selected-row: #ECFBF5;
+
+  --button-fg: #FFFFFF;
+  --button-bg: #078558;
+  --button-hover-bg: #0A7A55;
+  --default-button-bg: #078558;
+  --default-button-hover-bg: #0A7A55;
+  --close-button-bg: #64748B;
+  --close-button-hover-bg: #334155;
+  --delete-button-bg: #B42318;
+  --delete-button-hover-bg: #912018;
+
+  --object-tools-fg: #0F172A;
+  --object-tools-bg: #F1F5F9;
+  --object-tools-hover-bg: #E2E8F0;
+
+  --font-family-primary: "Cairo", system-ui, sans-serif;
+  color-scheme: light;
+}
+
+/* الوضع الداكن مش مدعوم: زرار التبديل مخفي */
+.theme-toggle { display: none !important; }
+
+body { font-size: 15px; letter-spacing: 0; }
+h1, h2, h3, h4, h5 { letter-spacing: 0; }
+
+/* الهيدر: أبيض بخط فاصل، زي الموقع */
+#header {
+  min-height: 64px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--hairline-color);
+  color: var(--body-fg);
+}
+#site-name { margin: 0; font-size: 20px; font-weight: 700; }
+.dallni-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--body-fg) !important; }
+.dallni-brand__mark {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: #FFFFFF;
+}
+.dallni-brand__mark svg { width: 18px; height: 18px; }
+.dallni-brand__sub { font-size: 13px; font-weight: 400; color: var(--body-quiet-color); }
+#user-tools { font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--body-quiet-color); }
+#user-tools a, #logout-form button { border-bottom: 0; color: var(--body-medium-color); }
+#user-tools a:hover, #logout-form button:hover { color: var(--link-fg); text-decoration: none; }
+
+div.breadcrumbs { padding: 12px 24px; border-bottom: 1px solid var(--hairline-color); font-size: 14px; }
+div.breadcrumbs a { color: var(--link-fg); }
+
+/* عناوين الجداول والأقسام: هادية، من غير caps */
+.module h2, .module caption, .inline-group h2 {
+  padding: 12px 16px;
+  background: var(--darkened-bg);
+  color: var(--body-fg);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.module caption a.section { color: var(--body-fg); }
+.module, .inline-group { border: 1px solid var(--hairline-color); border-radius: 12px; overflow: hidden; }
+thead th, tfoot td, .results thead th { background: var(--darkened-bg); color: var(--body-medium-color); font-size: 13px; text-transform: none; letter-spacing: 0; }
+#changelist-filter h2, #changelist-filter h3 { text-transform: none; letter-spacing: 0; }
+#changelist-filter { border-radius: 12px; border: 1px solid var(--hairline-color); }
+#changelist-filter li.selected a { color: var(--link-fg); }
+
+/* الأزرار والحقول */
+.button, input[type=submit], input[type=button], .submit-row input, a.button, .object-tools a {
+  border-radius: 10px;
+  font-family: var(--font-family-primary);
+  font-weight: 700;
+}
+.object-tools a { color: var(--object-tools-fg) !important; }
+input[type=text], input[type=password], input[type=email], input[type=url],
+input[type=number], input[type=tel], textarea, select, .vTextField {
+  border-radius: 8px;
+  border-color: var(--border-color);
+  font-family: var(--font-family-primary);
+}
+input:focus, textarea:focus, select:focus { border-color: var(--primary); outline: 2px solid var(--accent); }
+.submit-row { border-radius: 12px; border: 1px solid var(--hairline-color); }
+ul.messagelist li { border-radius: 10px; margin-bottom: 8px; }
+
+/* الشريط الجانبي */
+#nav-sidebar .current-app .section:link, #nav-sidebar .current-app .section:visited { color: var(--link-fg); }
+#nav-sidebar .current-model { background: var(--selected-row); }
+
+/* صفحة الدخول */
+.login #header { justify-content: center; }
+.login #container { border-radius: 16px; border: 1px solid var(--hairline-color); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06); }

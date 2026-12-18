@@ -1,9 +1,14 @@
 from django import forms
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import UploadedFile
 from django.forms import formset_factory
+
+from core.images import process_image
 
 from accounts.models import is_valid_egypt_phone, normalize_phone
 
-from .models import Notice, Product, Shop
+from .models import RATING_CHOICES, ProductRating, Review, Notice, Product, Shop
 
 
 class ShopForm(forms.ModelForm):
@@ -68,17 +73,66 @@ HoursFormSet = formset_factory(HoursRowForm, extra=0)
 
 
 class ProductForm(forms.ModelForm):
+    remove_image = forms.BooleanField(label="شيل الصورة الحالية", required=False)
+
     class Meta:
         model = Product
-        fields = ["name", "price", "note"]
+        fields = ["name", "price", "note", "image"]
+        help_texts = {"image": "صورة واضحة للمنتج. بنصغّرها تلقائيًا."}
         widgets = {
+            "image": forms.FileInput(attrs={"accept": "image/*"}),
             "name": forms.TextInput(attrs={"placeholder": "مثال: بنادول 500 مجم"}),
             "price": forms.NumberInput(attrs={"step": "0.25", "min": "0", "inputmode": "decimal"}),
             "note": forms.TextInput(attrs={"placeholder": "مثال: العلبة 20 قرص"}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance.image:
+            del self.fields["remove_image"]
+
+    def clean_image(self):
+        image = self.cleaned_data.get("image")
+        # صورة جديدة اترفعت دلوقتي → نصغّرها ونحوّلها WebP
+        if isinstance(image, UploadedFile):
+            return process_image(image)
+        return image
+
+    def clean(self):
+        cleaned = super().clean()
+        # "شيل الصورة" من غير ما يرفع صورة جديدة
+        if cleaned.get("remove_image") and not isinstance(cleaned.get("image"), ContentFile):
+            cleaned["image"] = False
+        return cleaned
+
+
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleImageField(forms.ImageField):
+    """أكتر من صورة في حقل واحد (الطريقة اللي في توثيق Django)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault(
+            "widget", MultipleFileInput(attrs={"accept": "image/*", "data-max": settings.MAX_NOTICE_IMAGES})
+        )
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        single = super().clean
+        if isinstance(data, (list, tuple)):
+            return [single(item, initial) for item in data if item]
+        return [single(data, initial)] if data else []
+
 
 class NoticeForm(forms.ModelForm):
+    images = MultipleImageField(
+        label="صور (اختياري)",
+        required=False,
+        help_text=f"لحد {settings.MAX_NOTICE_IMAGES} صور. بنصغّرها تلقائيًا ونشيل منها مكان التصوير.",
+    )
+
     class Meta:
         model = Notice
         fields = ["title", "body"]
@@ -88,3 +142,37 @@ class NoticeForm(forms.ModelForm):
                 attrs={"rows": 4, "placeholder": "اكتب تفاصيل الإعلان: إيه المطلوب والتواصل إزاي."}
             ),
         }
+
+    def clean_images(self):
+        files = self.cleaned_data.get("images") or []
+        if len(files) > settings.MAX_NOTICE_IMAGES:
+            raise forms.ValidationError(f"أقصى عدد {settings.MAX_NOTICE_IMAGES} صور للإعلان.")
+        return [process_image(f) for f in files]
+
+
+class ReviewForm(forms.ModelForm):
+    rating = forms.TypedChoiceField(
+        label="تقييمك",
+        choices=RATING_CHOICES,
+        coerce=int,
+        widget=forms.RadioSelect,
+        error_messages={"required": "اختار عدد النجوم.", "invalid_choice": "اختار من 1 لـ 5 نجوم."},
+    )
+
+    class Meta:
+        model = Review
+        fields = ["rating", "comment"]
+        labels = {"comment": "تعليقك (اختياري)"}
+        widgets = {
+            "comment": forms.Textarea(
+                attrs={"rows": 3, "maxlength": 500, "placeholder": "اكتب تجربتك: الخدمة، الأسعار، المواعيد…"}
+            ),
+        }
+
+
+class ProductRatingForm(forms.ModelForm):
+    rating = forms.TypedChoiceField(choices=RATING_CHOICES, coerce=int, widget=forms.RadioSelect)
+
+    class Meta:
+        model = ProductRating
+        fields = ["rating"]

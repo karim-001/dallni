@@ -98,7 +98,7 @@ class AccountTypeTests(TestCase):
         User.objects.create_user(phone="01000000002", password=PASSWORD, account_type="owner")
         User.objects.create_user(phone="01000000003", password=PASSWORD)
         expected = {
-            "01000000001": reverse("admin:index"),
+            "01000000001": reverse("panel:index"),
             "01000000002": reverse("my_shop"),
             "01000000003": reverse("home"),
         }
@@ -118,7 +118,7 @@ class AccountTypeTests(TestCase):
         User.objects.create_superuser(phone="01000000005", password=PASSWORD)
         self.client.force_login(User.objects.get(phone="01000000005"))
         home = self.client.get(reverse("home")).content.decode()
-        self.assertIn(reverse("admin:index"), home)
+        self.assertIn(reverse("panel:index"), home)
         self.assertNotIn(reverse("my_shop"), home)
 
     def test_creating_a_shop_makes_customer_an_owner(self):

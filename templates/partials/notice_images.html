@@ -1,0 +1,11 @@
+{% with images=notice.images.all %}
+  {% if images %}
+    <div class="gallery gallery--{{ images|length }}">
+      {% for item in images %}
+        <a class="gallery__item" href="{{ item.image.url }}" target="_blank" rel="noopener">
+          <img src="{{ item.image.url }}" alt="صورة {{ forloop.counter }} من إعلان {{ notice.title }}" loading="lazy">
+        </a>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}

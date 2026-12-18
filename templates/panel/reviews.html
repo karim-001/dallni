@@ -1,0 +1,51 @@
+{% extends "panel/base.html" %}
+{% load dallni %}
+{% block panel_title %}التقييمات{% endblock %}
+{% block heading %}التقييمات{% endblock %}
+
+{% block panel %}
+<p class="muted mt-12">التقييمات بتنشر على طول. لو فيه تقييم فيه شتيمة أو كلام مش مناسب، اخفيه من هنا.</p>
+
+<div class="browse-head">
+  <nav class="segmented" aria-label="فلترة التقييمات">
+    {% for key, label in filters %}
+      <a class="segmented__item{% if key == status %} segmented__item--active{% endif %}" href="?status={{ key }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <span class="result-count">{{ page.paginator.count|count_ar:"تقييم,تقييمين,تقييمات" }}</span>
+</div>
+
+{% if page.object_list %}
+  <ul class="card review-list review-list--panel">
+    {% for review in page.object_list %}
+      <li class="review-row">
+        <div class="review-row__main">
+          <div class="review-row__title">
+            <a href="{% url 'shop_detail' review.shop_id %}#reviews" target="_blank" rel="noopener">{{ review.shop.name }}</a>
+            {% include "partials/stars.html" with value=review.rating size="sm" %}
+            {% if review.is_hidden %}<span class="badge badge--rejected">مخفي</span>{% endif %}
+          </div>
+          {% if review.comment %}<p class="review__text">{{ review.comment }}</p>{% else %}<p class="review-row__meta">نجوم بس، من غير تعليق</p>{% endif %}
+          <p class="review-row__meta">
+            {{ review.author.display_name }} ·
+            <a class="phone-number" href="tel:{{ review.author.phone }}">{{ review.author.phone }}</a> ·
+            {{ review.updated_at|ar_datetime }}
+          </p>
+        </div>
+        <form method="post" action="{% url 'panel:review_hide' review.pk %}" class="review-row__actions">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          {% if review.is_hidden %}
+            <button class="btn btn--ghost btn--sm" name="hide" value="0" type="submit">رجّعه ظاهر</button>
+          {% else %}
+            <button class="btn btn--danger btn--sm" name="hide" value="1" type="submit">اخفي</button>
+          {% endif %}
+        </form>
+      </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pager.html" %}
+{% else %}
+  <p class="card card--pad muted mt-12">مفيش تقييمات هنا.</p>
+{% endif %}
+{% endblock %}

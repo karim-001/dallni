@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{% block panel_title %}لوحة الإدارة{% endblock %} — دلّني{% endblock %}
+
+{% block content %}
+<div class="panel-head">
+  <div>
+    <p class="panel-head__kicker">لوحة الإدارة</p>
+    <h1 class="page-head__title">{% block heading %}نظرة عامة{% endblock %}</h1>
+  </div>
+  <a class="btn btn--ghost btn--sm" href="{% url 'admin:index' %}" target="_blank" rel="noopener">
+    البيانات الكاملة
+  </a>
+</div>
+
+<nav class="filterbar panel-tabs" aria-label="أقسام لوحة الإدارة">
+  <a class="chip{% if active_tab == 'index' %} chip--active{% endif %}" href="{% url 'panel:index' %}"
+     {% if active_tab == 'index' %}aria-current="page"{% endif %}>نظرة عامة</a>
+  <a class="chip{% if active_tab == 'shops' %} chip--active{% endif %}" href="{% url 'panel:shops' %}"
+     {% if active_tab == 'shops' %}aria-current="page"{% endif %}>
+    المحلات{% if tab_counts.shops_pending %} <span class="count">{{ tab_counts.shops_pending }}</span>{% endif %}
+  </a>
+  <a class="chip{% if active_tab == 'notices' %} chip--active{% endif %}" href="{% url 'panel:notices' %}"
+     {% if active_tab == 'notices' %}aria-current="page"{% endif %}>
+    الإعلانات{% if tab_counts.notices_pending %} <span class="count">{{ tab_counts.notices_pending }}</span>{% endif %}
+  </a>
+  <a class="chip{% if active_tab == 'reviews' %} chip--active{% endif %}" href="{% url 'panel:reviews' %}"
+     {% if active_tab == 'reviews' %}aria-current="page"{% endif %}>التقييمات</a>
+</nav>
+
+{% block panel %}{% endblock %}
+{% endblock %}

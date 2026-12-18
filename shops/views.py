@@ -6,12 +6,13 @@ from django.db.models import Count, Q, prefetch_related_objects
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from core.ratelimit import too_many
 
 from .formatting import WEEKDAY_NAMES, WEEKDAY_ORDER
-from .forms import HoursFormSet, NoticeForm, ProductForm, ShopForm
-from .models import Notice, OpeningHours, Product, Shop
+from .forms import HoursFormSet, NoticeForm, ProductForm, ProductRatingForm, ReviewForm, ShopForm
+from .models import Notice, NoticeImage, OpeningHours, Product, ProductRating, Review, Shop
 
 
 def _url_with(request, **overrides):
@@ -26,11 +27,11 @@ def _url_with(request, **overrides):
     return f"?{encoded}" if encoded else "?"
 
 
-def _page(request, queryset):
+def _page(request, queryset, per_page=None, anchor=""):
     """صفحة واحدة من النتايج + روابط الصفحة اللي قبلها واللي بعدها بنفس الفلاتر."""
-    page = Paginator(queryset, settings.PAGE_SIZE).get_page(request.GET.get("page"))
-    page.prev_url = _url_with(request, page=page.previous_page_number()) if page.has_previous() else ""
-    page.next_url = _url_with(request, page=page.next_page_number()) if page.has_next() else ""
+    page = Paginator(queryset, per_page or settings.PAGE_SIZE).get_page(request.GET.get("page"))
+    page.prev_url = _url_with(request, page=page.previous_page_number()) + anchor if page.has_previous() else ""
+    page.next_url = _url_with(request, page=page.next_page_number()) + anchor if page.has_next() else ""
     return page
 
 
@@ -86,19 +87,110 @@ def home(request):
     return render(request, "shops/home.html", context)
 
 
-def shop_detail(request, pk):
+REVIEWS_PER_PAGE = 10
+
+
+def shop_detail(request, pk, review_form=None):
     shop = get_object_or_404(
         Shop.objects.select_related("owner").prefetch_related("hours", "products"), pk=pk
     )
-    state = shop.open_state()
+    user = request.user
+    is_owner = user.is_authenticated and shop.owner_id == user.pk
+    products = list(shop.products.all())
+
+    visible = Review.objects.filter(shop=shop, is_hidden=False)
+    # توزيع النجوم (5 → 1) في استعلام واحد
+    counts = visible.aggregate(**{f"s{i}": Count("pk", filter=Q(rating=i)) for i in range(1, 6)})
+    distribution = [(i, counts[f"s{i}"]) for i in range(5, 0, -1)]
+
+    my_review = None
+    my_product_ratings = {}
+    if user.is_authenticated and not is_owner:
+        my_review = Review.objects.filter(shop=shop, author=user).first()
+        my_product_ratings = dict(
+            ProductRating.objects.filter(author=user, product__shop=shop).values_list("product_id", "rating")
+        )
+    for product in products:
+        product.my_rating = my_product_ratings.get(product.pk)
+
+    reviews = _page(
+        request,
+        visible.exclude(comment="").select_related("author").order_by("-updated_at"),
+        per_page=REVIEWS_PER_PAGE,
+        anchor="#reviews",
+    )
     context = {
         "shop": shop,
-        "state": state,
+        "state": shop.open_state(),
         "hours": shop.ordered_hours(),
-        "products": shop.products.all(),
+        "products": products,
         "today": timezone.localtime().weekday(),
+        "is_owner": is_owner,
+        "distribution": distribution,
+        "reviews": reviews,
+        "my_review": my_review,
+        "review_form": review_form or ReviewForm(instance=my_review),
+        "login_url": f"{reverse('login')}?next={reverse('shop_detail', args=[shop.pk])}%23reviews",
     }
     return render(request, "shops/shop_detail.html", context)
+
+
+def _rating_guard(request, shop):
+    """يرجع redirect لو المستخدم مينفعش يقيّم (مش داخل، أو صاحب المحل)، وإلا None."""
+    back = reverse("shop_detail", args=[shop.pk]) + "#reviews"
+    if not request.user.is_authenticated:
+        return redirect(f"{reverse('login')}?next={back.replace('#', '%23')}")
+    if shop.owner_id == request.user.pk:
+        messages.error(request, "مينفعش تقيّم محلك أو منتجاتك.")
+        return redirect(back)
+    if too_many(f"rate:{request.user.pk}", limit=30, window=24 * 60 * 60):
+        messages.error(request, "قيّمت كتير النهاردة. جرّب تاني بكرة.")
+        return redirect(back)
+    return None
+
+
+@require_POST
+def review_submit(request, pk):
+    shop = get_object_or_404(Shop, pk=pk)
+    blocked = _rating_guard(request, shop)
+    if blocked:
+        return blocked
+    existing = Review.objects.filter(shop=shop, author=request.user).first()
+    form = ReviewForm(request.POST, instance=existing)
+    if not form.is_valid():
+        return shop_detail(request, pk, review_form=form)
+    review = form.save(commit=False)
+    review.shop = shop
+    review.author = request.user
+    review.save()
+    messages.success(request, "اتعدّل تقييمك." if existing else "شكرًا! تقييمك اتنشر.")
+    return redirect(reverse("shop_detail", args=[shop.pk]) + "#reviews")
+
+
+@require_POST
+@login_required
+def review_delete(request, pk):
+    deleted, _ = Review.objects.filter(shop_id=pk, author=request.user).delete()
+    if deleted:
+        messages.success(request, "اتمسح تقييمك.")
+    return redirect(reverse("shop_detail", args=[pk]) + "#reviews")
+
+
+@require_POST
+def product_rate(request, pk):
+    product = get_object_or_404(Product.objects.select_related("shop"), pk=pk)
+    blocked = _rating_guard(request, product.shop)
+    if blocked:
+        return blocked
+    form = ProductRatingForm(request.POST)
+    if form.is_valid():
+        ProductRating.objects.update_or_create(
+            product=product, author=request.user, defaults={"rating": form.cleaned_data["rating"]}
+        )
+        messages.success(request, f"اتسجّل تقييمك لـ «{product.name}».")
+    else:
+        messages.error(request, "اختار عدد النجوم الأول.")
+    return redirect(reverse("shop_detail", args=[product.shop_id]) + f"#product-{product.pk}")
 
 
 def _hours_initial(shop):
@@ -220,7 +312,7 @@ def product_create(request):
         return redirect("shop_create")
 
     if request.method == "POST":
-        form = ProductForm(request.POST)
+        form = ProductForm(request.POST, request.FILES)
         if form.is_valid():
             product = form.save(commit=False)
             product.shop = shop
@@ -241,7 +333,7 @@ def product_edit(request, pk):
     product = get_object_or_404(Product, pk=pk, shop=shop)
 
     if request.method == "POST":
-        form = ProductForm(request.POST, instance=product)
+        form = ProductForm(request.POST, request.FILES, instance=product)
         if form.is_valid():
             form.save()
             messages.success(request, "تم تعديل المنتج.")
@@ -276,7 +368,7 @@ def notices(request):
     if request.method == "POST":
         if not request.user.is_authenticated:
             return redirect(f"{reverse('login')}?next={reverse('notices')}")
-        form = NoticeForm(request.POST)
+        form = NoticeForm(request.POST, request.FILES)
         if too_many(f"notice:{request.user.pk}", limit=5, window=24 * 60 * 60):
             messages.error(request, "بعت إعلانات كتير النهاردة. جرّب تاني بكرة.")
             return redirect("notices")
@@ -285,12 +377,18 @@ def notices(request):
             notice.author = request.user
             notice.is_approved = False
             notice.save()
+            for image in form.cleaned_data["images"]:
+                NoticeImage.objects.create(notice=notice, image=image)
             messages.success(request, "تم إرسال الإعلان. هينشر بعد مراجعة الإدارة.")
             return redirect("notices")
 
-    approved = _page(request, Notice.objects.filter(is_approved=True).select_related("author"))
+    approved = _page(
+        request,
+        Notice.objects.filter(is_approved=True).select_related("author").prefetch_related("images"),
+    )
+    # إعلاناتي اللي لسه ما اتنشرتش: قيد المراجعة أو اترفضت
     mine = (
-        Notice.objects.filter(author=request.user, is_approved=False)
+        Notice.objects.filter(author=request.user, is_approved=False).prefetch_related("images")
         if request.user.is_authenticated
         else Notice.objects.none()
     )

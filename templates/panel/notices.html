@@ -1,0 +1,24 @@
+{% extends "panel/base.html" %}
+{% load dallni %}
+{% block panel_title %}الإعلانات{% endblock %}
+{% block heading %}الإعلانات{% endblock %}
+
+{% block panel %}
+<div class="browse-head">
+  <nav class="segmented" aria-label="حالة الإعلان">
+    {% for key, label in filters %}
+      <a class="segmented__item{% if key == status %} segmented__item--active{% endif %}" href="?status={{ key }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <span class="result-count">{{ page.paginator.count|count_ar:"إعلان,إعلانين,إعلانات" }}</span>
+</div>
+
+{% if page.object_list %}
+  <ul class="card review-list">
+    {% for notice in page.object_list %}{% include "panel/_notice_row.html" %}{% endfor %}
+  </ul>
+  {% include "partials/pager.html" %}
+{% else %}
+  <p class="card card--pad muted mt-12">مفيش إعلانات هنا.</p>
+{% endif %}
+{% endblock %}

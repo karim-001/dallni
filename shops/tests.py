@@ -205,3 +205,216 @@ class CountTests(TestCase):
         self.assertEqual(fmt_count(11, forms), "11 نتيجة")
         self.assertEqual(fmt_count(0, forms), "0 نتيجة")
         self.assertEqual(fmt_count(1, "محل,محلين,محلات"), "محل واحد")
+
+
+# ---- الصور ----
+import shutil
+import tempfile
+from io import BytesIO
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from PIL import Image
+
+from .models import NoticeImage
+
+_MEDIA = tempfile.mkdtemp(prefix="dallni-media-")
+
+
+def make_image(name="photo.jpg", size=(2400, 1800), fmt="JPEG", gps=False):
+    buf = BytesIO()
+    image = Image.new("RGB", size, (15, 185, 129))
+    kwargs = {}
+    if gps:
+        exif = Image.Exif()
+        exif[0x010F] = "PhoneMaker"          # Make
+        exif[0x8825] = {1: "N", 2: (30.0, 1.0, 0.0)}  # GPSInfo
+        kwargs["exif"] = exif
+    image.save(buf, format=fmt, **kwargs)
+    return SimpleUploadedFile(name, buf.getvalue(), content_type=f"image/{fmt.lower()}")
+
+
+@override_settings(MEDIA_ROOT=_MEDIA)
+class ImageTests(TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(_MEDIA, ignore_errors=True)
+
+    def setUp(self):
+        cache.clear()
+        self.user = make_user()
+        self.client.force_login(self.user)
+
+    def test_notice_with_images_is_resized_webp_without_exif(self):
+        response = self.client.post(
+            reverse("notices"),
+            {"title": "عربية للبيع", "body": "تفاصيل", "images": [make_image(gps=True), make_image("b.png", fmt="PNG")]},
+        )
+        self.assertEqual(response.status_code, 302)
+        notice = Notice.objects.get()
+        self.assertEqual(notice.images.count(), 2)
+        stored = notice.images.first().image
+        self.assertTrue(stored.name.endswith(".webp"))
+        with Image.open(stored.path) as img:
+            self.assertEqual(img.format, "WEBP")
+            self.assertLessEqual(max(img.size), 1600)
+            self.assertFalse(img.getexif())
+
+    def test_too_many_notice_images_rejected(self):
+        images = [make_image(f"{i}.jpg", size=(50, 50)) for i in range(4)]
+        response = self.client.post(reverse("notices"), {"title": "t", "body": "b", "images": images})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("images", response.context["form"].errors)
+        self.assertEqual(Notice.objects.count(), 0)
+
+    def test_fake_image_rejected(self):
+        fake = SimpleUploadedFile("x.jpg", b"not an image", content_type="image/jpeg")
+        response = self.client.post(reverse("notices"), {"title": "t", "body": "b", "images": [fake]})
+        self.assertIn("images", response.context["form"].errors)
+
+    def test_product_image_upload_replace_and_delete(self):
+        shop = make_shop(owner=self.user)
+        self.client.post(reverse("product_create"), {"name": "عيش", "price": "5", "note": "", "image": make_image()})
+        product = Product.objects.get(shop=shop)
+        first = product.image.path
+        self.assertTrue(first.endswith(".webp"))
+        self.client.post(
+            reverse("product_edit", args=[product.pk]),
+            {"name": "عيش", "price": "5", "note": "", "image": make_image("new.jpg", size=(300, 300))},
+        )
+        product.refresh_from_db()
+        self.assertNotEqual(product.image.path, first)
+        import os
+        self.assertFalse(os.path.exists(first))  # القديمة اتمسحت
+        second = product.image.path
+        self.client.post(reverse("product_delete", args=[product.pk]))
+        self.assertFalse(os.path.exists(second))
+
+    def test_notice_images_shown_on_public_page(self):
+        notice = Notice.objects.create(author=self.user, title="t", body="b", is_approved=True)
+        NoticeImage.objects.create(notice=notice, image=SimpleUploadedFile("a.webp", b"x"))
+        html = self.client.get(reverse("notices")).content.decode()
+        self.assertIn('class="gallery gallery--1"', html)
+
+    def test_product_remove_image(self):
+        import os
+        shop = make_shop(owner=self.user)
+        self.client.post(reverse("product_create"), {"name": "عيش", "price": "5", "note": "", "image": make_image()})
+        product = Product.objects.get(shop=shop)
+        path = product.image.path
+        self.client.post(
+            reverse("product_edit", args=[product.pk]),
+            {"name": "عيش", "price": "5", "note": "", "remove_image": "on"},
+        )
+        product.refresh_from_db()
+        self.assertFalse(product.image)
+        self.assertFalse(os.path.exists(path))
+
+
+# ---- التقييمات ----
+from .models import ProductRating, Review
+from .formatting import fmt_rating, stars_step
+
+
+class ReviewTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.owner = make_user()
+        self.shop = make_shop(owner=self.owner)
+        self.customer = User.objects.create_user(phone="01033333333", password="x", name="سارة")
+        self.url = reverse("review_submit", args=[self.shop.pk])
+
+    def test_customer_reviews_and_average_updates(self):
+        self.client.force_login(self.customer)
+        response = self.client.post(self.url, {"rating": "4", "comment": "خدمة كويسة"})
+        self.assertEqual(response.status_code, 302)
+        other = make_user()
+        self.client.force_login(other)
+        self.client.post(self.url, {"rating": "5", "comment": ""})
+        self.shop.refresh_from_db()
+        self.assertEqual(self.shop.rating_count, 2)
+        self.assertEqual(float(self.shop.rating_avg), 4.5)
+
+    def test_second_review_edits_the_first(self):
+        self.client.force_login(self.customer)
+        self.client.post(self.url, {"rating": "2", "comment": "أول مرة"})
+        self.client.post(self.url, {"rating": "5", "comment": "اتحسنوا"})
+        review = Review.objects.get()
+        self.assertEqual((review.rating, review.comment), (5, "اتحسنوا"))
+        self.shop.refresh_from_db()
+        self.assertEqual(self.shop.rating_count, 1)
+
+    def test_rating_must_be_1_to_5(self):
+        self.client.force_login(self.customer)
+        response = self.client.post(self.url, {"rating": "9", "comment": "x"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("rating", response.context["review_form"].errors)
+        self.assertFalse(Review.objects.exists())
+
+    def test_owner_cannot_review_own_shop(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url, {"rating": "5", "comment": "أحسن محل"})
+        self.assertFalse(Review.objects.exists())
+
+    def test_anonymous_redirected_to_login(self):
+        response = self.client.post(self.url, {"rating": "5"})
+        self.assertIn(reverse("login"), response["Location"])
+        self.assertFalse(Review.objects.exists())
+
+    def test_hidden_review_not_shown_or_counted(self):
+        Review.objects.create(shop=self.shop, author=self.customer, rating=1, comment="شتيمة")
+        review = Review.objects.get()
+        review.is_hidden = True
+        review.save()
+        self.shop.refresh_from_db()
+        self.assertEqual(self.shop.rating_count, 0)
+        html = self.client.get(reverse("shop_detail", args=[self.shop.pk])).content.decode()
+        self.assertNotIn("شتيمة", html)
+
+    def test_delete_own_review(self):
+        Review.objects.create(shop=self.shop, author=self.customer, rating=3)
+        self.client.force_login(self.customer)
+        self.client.post(reverse("review_delete", args=[self.shop.pk]))
+        self.assertFalse(Review.objects.exists())
+        self.shop.refresh_from_db()
+        self.assertEqual(self.shop.rating_count, 0)
+
+    def test_reviewer_phone_never_public(self):
+        anonymous = User.objects.create_user(phone="01044444444", password="x")
+        Review.objects.create(shop=self.shop, author=anonymous, rating=4, comment="كويس")
+        html = self.client.get(reverse("shop_detail", args=[self.shop.pk])).content.decode()
+        self.assertIn("مستخدم دلّني", html)
+        self.assertNotIn("01044444444", html)
+
+    def test_product_rating(self):
+        product = Product.objects.create(shop=self.shop, name="عيش", price=5)
+        self.client.force_login(self.customer)
+        url = reverse("product_rate", args=[product.pk])
+        self.client.post(url, {"rating": "3"})
+        self.client.post(url, {"rating": "5"})  # تعديل مش تقييم جديد
+        product.refresh_from_db()
+        self.assertEqual((product.rating_count, float(product.rating_avg)), (1, 5.0))
+        self.client.force_login(self.owner)
+        self.client.post(url, {"rating": "1"})
+        self.assertEqual(ProductRating.objects.count(), 1)
+
+    def test_rating_does_not_touch_updated_at(self):
+        before = Shop.objects.get(pk=self.shop.pk).updated_at
+        Review.objects.create(shop=self.shop, author=self.customer, rating=5)
+        self.assertEqual(Shop.objects.get(pk=self.shop.pk).updated_at, before)
+
+    def test_page_renders_summary_and_cards_show_rating(self):
+        Review.objects.create(shop=self.shop, author=self.customer, rating=4, comment="حلو")
+        html = self.client.get(reverse("shop_detail", args=[self.shop.pk])).content.decode()
+        self.assertIn('id="reviews"', html)
+        self.assertIn('data-v="40"', html)
+        home = self.client.get(reverse("home")).content.decode()
+        self.assertIn("card-rating", home)
+
+    def test_rating_format(self):
+        self.assertEqual(fmt_rating(Decimal("4.60")), "4.6")
+        self.assertEqual(fmt_rating(Decimal("5.00")), "5")
+        self.assertEqual(stars_step(Decimal("4.3")), 45)
+        self.assertEqual(stars_step(Decimal("4.2")), 40)
+        self.assertEqual(stars_step(0), 0)

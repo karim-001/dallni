@@ -9,21 +9,28 @@
   <p class="page-head__sub">السعر بالجنيه المصري. تقدر تسيب ملاحظة قصيرة زي الوزن أو المقاس.</p>
 </div>
 
-<form method="post" novalidate>
+<form method="post" enctype="multipart/form-data" novalidate>
   {% csrf_token %}
   <div class="card form-card">
     {% if form.non_field_errors %}
       {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     {% endif %}
     {% for field in form %}
+      {% if field.name == "remove_image" %}
+        <label class="check">{{ field }} {{ field.label }}</label>
+      {% else %}
       <div class="field{% if field.errors %} field--error{% endif %}">
         <label class="field__label" for="{{ field.id_for_label }}">
           {{ field.label }}{% if field.field.required %}<span class="req">*</span>{% endif %}
         </label>
+        {% if field.name == "image" and form.instance.image %}
+          <img class="thumb thumb--lg" src="{{ form.instance.image.url }}" alt="" loading="lazy">
+        {% endif %}
         {{ field }}
         {% if field.help_text %}<p class="field__hint">{{ field.help_text }}</p>{% endif %}
         {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
       </div>
+      {% endif %}
     {% endfor %}
   </div>
 

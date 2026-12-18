@@ -9,7 +9,7 @@
 </div>
 
 {% if user.is_authenticated %}
-  <form method="post" class="card form-card">
+  <form method="post" enctype="multipart/form-data" class="card form-card">
     {% csrf_token %}
     <h2 class="section__title mb-12">اكتب إعلانك</h2>
     {% if form.non_field_errors %}
@@ -17,8 +17,9 @@
     {% endif %}
     {% for field in form %}
       <div class="field{% if field.errors %} field--error{% endif %}">
-        <label class="field__label" for="{{ field.id_for_label }}">{{ field.label }}<span class="req">*</span></label>
+        <label class="field__label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="req">*</span>{% endif %}</label>
         {{ field }}
+        {% if field.help_text %}<p class="field__hint">{{ field.help_text }}</p>{% endif %}
         {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
       </div>
     {% endfor %}
@@ -30,15 +31,20 @@
 
   {% if mine %}
     <section class="section">
-      <div class="section__head"><h2 class="section__title">إعلاناتك قيد المراجعة</h2></div>
+      <div class="section__head"><h2 class="section__title">إعلاناتك اللي لسه ما اتنشرتش</h2></div>
       <div class="notices">
         {% for notice in mine %}
           <article class="notice">
             <div class="notice__head">
               <h3 class="notice__title">{{ notice.title }}</h3>
-              <span class="badge badge--pending">قيد المراجعة</span>
+              {% if notice.rejected_at %}
+                <span class="badge badge--rejected">اترفض</span>
+              {% else %}
+                <span class="badge badge--pending">قيد المراجعة</span>
+              {% endif %}
             </div>
             <p class="notice__body">{{ notice.body }}</p>
+            {% include "partials/notice_images.html" %}
             <p class="notice__meta">أرسلت {{ notice.created_at|ar_datetime }}</p>
           </article>
         {% endfor %}
@@ -66,7 +72,8 @@
             <h3 class="notice__title">{{ notice.title }}</h3>
           </div>
           <p class="notice__body">{{ notice.body }}</p>
-          <p class="notice__meta">{{ notice.author.display_name }} · {{ notice.created_at|ar_datetime }}</p>
+          {% include "partials/notice_images.html" %}
+          <p class="notice__meta">{{ notice.author.public_name }} · {{ notice.created_at|ar_datetime }}</p>
         </article>
       {% endfor %}
     </div>

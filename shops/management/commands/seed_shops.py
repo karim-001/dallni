@@ -5,7 +5,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from accounts.models import User
-from shops.models import Notice, OpeningHours, Product, Shop
+from shops.models import Notice, OpeningHours, Product, ProductRating, Review, Shop
 
 SEED_PASSWORD = "Dallni@1234"
 
@@ -209,6 +209,20 @@ SHOPS = [
     },
 ]
 
+# تقييمات تجريبية: (رقم صاحب المحل، رقم اللي بيقيّم، النجوم، التعليق)
+# اللي بيقيّموا هم أصحاب المحلات التجريبيين التانيين (عشان منعملش حسابات زيادة)
+REVIEWS = [
+    ("01001234567", "01102345678", 5, "الدكتور محترم جدًا وبيشرح الدوا كويس. والتوصيل للبيت سريع."),
+    ("01001234567", "01505678901", 4, "الأسعار كويسة والصيدلية دايمًا فيها اللي محتاجه، بس الزحمة بالليل."),
+    ("01001234567", "01208901234", 5, ""),
+    ("01102345678", "01001234567", 5, "أحسن مشويات في البلد، والكفتة تحفة. خدمة سريعة."),
+    ("01102345678", "01009012345", 4, "الأكل حلو بس الانتظار طويل شوية يوم الجمعة."),
+    ("01505678901", "01107890123", 4, "مكان هادي ومناسب للمذاكرة، والقهوة مظبوطة."),
+    ("01208901234", "01102345678", 5, "الكشري ده طعم زمان. الطبق الكبير يكفي اتنين."),
+    ("01208901234", "01510123456", 3, "الطعم حلو بس المكان محتاج تهوية أحسن."),
+    ("01004567890", "01203456789", 5, "العيش سخن كل يوم الصبح، والفينو طري."),
+]
+
 NOTICES = [
     ("فرصة عمل في كافيه الميدان", "محتاجين شب يساعد في الكافيه من 5 العصر لـ 12 بالليل. الخبرة مش شرط، والمهم يكون أمين. للتواصل: 01505678901", True, "01505678901"),
     ("دورة تقوية مجانية للابتدائي", "مدرسة البلدة الابتدائية بتعمل دورة تقوية مجانية في الرياضيات واللغة العربية يوم السبت من 10 لـ 12. التسجيل في إدارة المدرسة.", False, "01001234567"),
@@ -294,6 +308,20 @@ class Command(BaseCommand):
                 title=title,
                 defaults={"body": body, "is_approved": approved, "author": author},
             )
+
+        for shop_phone, reviewer_phone, rating, comment in REVIEWS:
+            shop = Shop.objects.filter(owner__phone=shop_phone).first()
+            reviewer = User.objects.filter(phone=reviewer_phone).first()
+            if shop and reviewer:
+                Review.objects.update_or_create(
+                    shop=shop, author=reviewer, defaults={"rating": rating, "comment": comment}
+                )
+                # نفس الشخص يقيّم أول منتج في المحل بنفس النجوم تقريبًا
+                product = shop.products.order_by("pk").first()
+                if product:
+                    ProductRating.objects.update_or_create(
+                        product=product, author=reviewer, defaults={"rating": max(3, rating - (reviewer.pk % 2))}
+                    )
 
         self.stdout.write(
             self.style.SUCCESS(

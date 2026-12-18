@@ -1,8 +1,11 @@
+{% load dallni %}
 <li class="card shop-card">
   <div class="shop-card__top">
-    <h2 class="shop-card__name"><a href="{% url 'shop_detail' shop.pk %}">{{ shop.name }}</a></h2>
-    {% if shop.is_verified %}
-      <span class="badge badge--verified">{% include "partials/icons.html" with name="check" %}موثّق</span>
+    <h2 class="shop-card__name"><a href="{% url 'shop_detail' shop.pk %}">{{ shop.name }}</a>{% if shop.is_verified %}<span class="verified" title="محل موثّق من إدارة دلّني">{% include "partials/icons.html" with name="verified" %}<span class="sr-only">موثّق</span></span>{% endif %}</h2>
+    {% if shop.rating_count %}
+      <a class="card-rating" href="{% url 'shop_detail' shop.pk %}#reviews" aria-label="التقييم {{ shop.rating_avg|rating }} من 5، {{ shop.rating_count }}">
+        {% include "partials/icons.html" with name="star" %}<span class="card-rating__value">{{ shop.rating_avg|rating }}</span><span class="card-rating__count">({{ shop.rating_count }})</span>
+      </a>
     {% endif %}
   </div>
 

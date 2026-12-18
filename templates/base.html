@@ -24,7 +24,7 @@
         <a class="navlink{% if request.resolver_match.url_name == 'notices' %} navlink--active{% endif %}" href="{% url 'notices' %}">الإعلانات</a>
         {% if user.is_authenticated %}
           {% if user.is_staff %}
-            <a class="navlink" href="{% url 'admin:index' %}">الإدارة</a>
+            <a class="navlink{% if request.resolver_match.app_name == 'panel' %} navlink--active{% endif %}" href="{% url 'panel:index' %}">الإدارة</a>
           {% elif user.is_owner %}
             <a class="navlink{% if request.resolver_match.url_name == 'my_shop' %} navlink--active{% endif %}" href="{% url 'my_shop' %}">متجري</a>
           {% endif %}
@@ -65,5 +65,6 @@
       </div>
     </div>
   </footer>
+  <script src="{% static 'js/upload.js' %}" defer></script>
 </body>
 </html>

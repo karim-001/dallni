@@ -4,5 +4,7 @@ psycopg[binary]==3.3.10      # PostgreSQL / Supabase
 dj-database-url==3.2.0       # قراءة DATABASE_URL
 python-dotenv==1.2.4         # قراءة ملف .env تلقائيًا
 whitenoise==6.12.0           # تقديم الملفات الثابتة في الإنتاج
+Pillow==13.0.0               # معالجة الصور (تصغير + WebP)
+django-storages[s3]==1.14.6  # رفع الصور على Supabase Storage
 gunicorn==27.0.1             # سيرفر الإنتاج (Linux فقط، مش بيشتغل على ويندوز)
 tzdata==2026.6               # بيانات المناطق الزمنية على ويندوز
