@@ -52,10 +52,13 @@
     </section>
   {% endif %}
 {% else %}
-  <div class="card form-card">
-    <p class="strong">عايز تنشر إعلان؟</p>
-    <p class="small muted mt-4">الإعلانات بتتنشر من حسابات مسجلة، عشان نعرف مين صاحب الإعلان.</p>
-    <div class="form-actions">
+  <div class="card form-card invite">
+    <span class="invite__icon" aria-hidden="true">{% include "partials/icons.html" with name="megaphone" %}</span>
+    <div class="invite__text">
+      <p class="strong">عايز تنشر إعلان؟</p>
+      <p class="small muted mt-4">الإعلانات بتتنشر من حسابات مسجلة، عشان نعرف مين صاحب الإعلان.</p>
+    </div>
+    <div class="form-actions invite__actions">
       <a class="btn btn--primary" href="{% url 'login' %}?next={% url 'notices' %}">سجّل دخول</a>
       <a class="btn btn--ghost" href="{% url 'signup' %}">حساب جديد</a>
     </div>
@@ -68,12 +71,16 @@
     <div class="notices">
       {% for notice in approved %}
         <article class="notice">
-          <div class="notice__head">
-            <h3 class="notice__title">{{ notice.title }}</h3>
+          <div class="notice__author">
+            <span class="review__avatar" aria-hidden="true">{{ notice.author.public_name|first }}</span>
+            <div>
+              <p class="notice__name">{{ notice.author.public_name }}</p>
+              <p class="notice__meta">{{ notice.created_at|ar_datetime }}</p>
+            </div>
           </div>
+          <h3 class="notice__title">{{ notice.title }}</h3>
           <p class="notice__body">{{ notice.body }}</p>
           {% include "partials/notice_images.html" %}
-          <p class="notice__meta">{{ notice.author.public_name }} · {{ notice.created_at|ar_datetime }}</p>
         </article>
       {% endfor %}
     </div>

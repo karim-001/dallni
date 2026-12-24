@@ -119,12 +119,16 @@ def shop_detail(request, pk, review_form=None):
         per_page=REVIEWS_PER_PAGE,
         anchor="#reviews",
     )
+    # المواعيد تبدأ بالنهارده، وبعدها باقي الأسبوع بالترتيب
+    today = timezone.localtime().weekday()
+    hours = shop.ordered_hours()
+    start = next((i for i, (weekday, _, _) in enumerate(hours) if weekday == today), 0)
     context = {
         "shop": shop,
         "state": shop.open_state(),
-        "hours": shop.ordered_hours(),
+        "hours": hours[start:] + hours[:start],
         "products": products,
-        "today": timezone.localtime().weekday(),
+        "today": today,
         "is_owner": is_owner,
         "distribution": distribution,
         "reviews": reviews,

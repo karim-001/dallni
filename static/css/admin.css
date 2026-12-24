@@ -3,9 +3,9 @@ html[data-theme="light"],
 html[data-theme="dark"],
 html[data-theme="auto"],
 :root {
-  --primary: #0FB981;
-  --secondary: #0F172A;
-  --accent: #D9F6EC;
+  --primary: #10B981;
+  --secondary: #0B2540;
+  --accent: #E6F6EF;
   --primary-fg: #FFFFFF;
 
   --body-fg: #0F172A;
@@ -14,24 +14,24 @@ html[data-theme="auto"],
   --body-medium-color: #334155;
   --body-loud-color: #0F172A;
 
-  --header-color: #0F172A;
-  --header-branding-color: #0F172A;
-  --header-bg: #FFFFFF;
-  --header-link-color: #334155;
+  --header-color: #FFFFFF;
+  --header-branding-color: #FFFFFF;
+  --header-bg: #0B2540;
+  --header-link-color: #FFFFFF;
 
   --breadcrumbs-fg: #64748B;
-  --breadcrumbs-link-fg: #0B8F64;
+  --breadcrumbs-link-fg: #047857;
   --breadcrumbs-bg: #F6F8FA;
 
-  --link-fg: #0B8F64;
+  --link-fg: #047857;
   --link-hover-color: #0F172A;
-  --link-selected-fg: #0B8F64;
+  --link-selected-fg: #047857;
 
   --hairline-color: #E7ECF1;
   --border-color: #D5DCE4;
   --error-fg: #B42318;
 
-  --message-success-bg: #D9F6EC;
+  --message-success-bg: #E6F6EF;
   --message-warning-bg: #FEF3C7;
   --message-error-bg: #FEE4E2;
   --message-info-bg: #E0F2FE;
@@ -41,10 +41,10 @@ html[data-theme="auto"],
   --selected-row: #ECFBF5;
 
   --button-fg: #FFFFFF;
-  --button-bg: #078558;
-  --button-hover-bg: #0A7A55;
-  --default-button-bg: #078558;
-  --default-button-hover-bg: #0A7A55;
+  --button-bg: #0B2540;
+  --button-hover-bg: #143A61;
+  --default-button-bg: #0B2540;
+  --default-button-hover-bg: #143A61;
   --close-button-bg: #64748B;
   --close-button-hover-bg: #334155;
   --delete-button-bg: #B42318;
@@ -64,15 +64,16 @@ html[data-theme="auto"],
 body { font-size: 15px; letter-spacing: 0; }
 h1, h2, h3, h4, h5 { letter-spacing: 0; }
 
-/* الهيدر: أبيض بخط فاصل، زي الموقع */
+/* الهيدر: كحلي زي الموقع */
 #header {
   min-height: 64px;
   padding: 8px 24px;
-  border-bottom: 1px solid var(--hairline-color);
-  color: var(--body-fg);
+  border-bottom: 0;
+  background: var(--header-bg);
+  color: var(--header-color);
 }
 #site-name { margin: 0; font-size: 20px; font-weight: 700; }
-.dallni-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--body-fg) !important; }
+.dallni-brand { display: inline-flex; align-items: center; gap: 8px; color: #FFFFFF !important; }
 .dallni-brand__mark {
   display: inline-grid;
   place-items: center;
@@ -80,13 +81,13 @@ h1, h2, h3, h4, h5 { letter-spacing: 0; }
   height: 32px;
   border-radius: 10px;
   background: var(--primary);
-  color: #FFFFFF;
+  color: #0B2540;
 }
 .dallni-brand__mark svg { width: 18px; height: 18px; }
-.dallni-brand__sub { font-size: 13px; font-weight: 400; color: var(--body-quiet-color); }
-#user-tools { font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--body-quiet-color); }
-#user-tools a, #logout-form button { border-bottom: 0; color: var(--body-medium-color); }
-#user-tools a:hover, #logout-form button:hover { color: var(--link-fg); text-decoration: none; }
+.dallni-brand__sub { font-size: 13px; font-weight: 400; color: rgba(255, 255, 255, 0.72); }
+#user-tools { font-size: 14px; letter-spacing: 0; text-transform: none; color: rgba(255, 255, 255, 0.72); }
+#user-tools a, #logout-form button { border-bottom: 0; color: rgba(255, 255, 255, 0.86); }
+#user-tools a:hover, #logout-form button:hover { color: #FFFFFF; text-decoration: none; }
 
 div.breadcrumbs { padding: 12px 24px; border-bottom: 1px solid var(--hairline-color); font-size: 14px; }
 div.breadcrumbs a { color: var(--link-fg); }

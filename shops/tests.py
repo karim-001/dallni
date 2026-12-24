@@ -141,6 +141,23 @@ class HomeViewTests(TestCase):
         self.assertEqual(response.context["cards"][0]["shop"].name, "ي مفتوح")
 
 
+class ShopPageTests(TestCase):
+    def test_hours_start_with_today(self):
+        shop = make_shop()
+        response = self.client.get(reverse("shop_detail", args=[shop.pk]))
+        weekdays = [weekday for weekday, _, _ in response.context["hours"]]
+        self.assertEqual(weekdays[0], timezone.localtime().weekday())
+        self.assertEqual(sorted(weekdays), list(range(7)))
+
+    def test_whole_card_and_call_links(self):
+        shop = make_shop(name="محل الكارت")
+        html = self.client.get(reverse("home")).content.decode()
+        self.assertIn(f'class="shop-card__link" href="{reverse("shop_detail", args=[shop.pk])}"', html)
+        self.assertIn(f'href="{shop.tel_link}"', html)
+        page = self.client.get(reverse("shop_detail", args=[shop.pk])).content.decode()
+        self.assertIn('class="action-bar"', page)
+
+
 class OwnerTests(TestCase):
     def setUp(self):
         self.owner = make_user()

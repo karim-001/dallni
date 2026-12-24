@@ -3,6 +3,7 @@
 
 {% block content %}
 <div class="auth-wrap">
+  <span class="auth-mark" aria-hidden="true">{% include "partials/logo.svg" %}</span>
   <div class="page-head">
     <h1 class="page-head__title">اعمل حسابك</h1>
     <p class="page-head__sub">رقم موبايل وكلمة سر. لو عندك محل، هتعمل صفحته بعدها على طول.</p>
@@ -18,6 +19,7 @@
       {% for option in form.account_type %}
         <label class="choice" for="{{ option.id_for_label }}">
           {{ option.tag }}
+          <span class="choice__icon" aria-hidden="true">{% if option.data.value == "owner" %}{% include "partials/icons.html" with name="store" %}{% else %}{% include "partials/icons.html" with name="search" %}{% endif %}</span>
           <span class="choice__text">{{ option.choice_label }}</span>
         </label>
       {% endfor %}

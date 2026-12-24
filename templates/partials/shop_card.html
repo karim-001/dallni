@@ -1,34 +1,35 @@
 {% load dallni %}
+{# الكارت كله بيفتح صفحة المحل (لينك الاسم ممدود على الكارت)، وزرار الاتصال والتقييم فوقه #}
 <li class="card shop-card">
-  <div class="shop-card__top">
-    <h2 class="shop-card__name"><a href="{% url 'shop_detail' shop.pk %}">{{ shop.name }}</a>{% if shop.is_verified %}<span class="verified" title="محل موثّق من إدارة دلّني">{% include "partials/icons.html" with name="verified" %}<span class="sr-only">موثّق</span></span>{% endif %}</h2>
-    {% if shop.rating_count %}
-      <a class="card-rating" href="{% url 'shop_detail' shop.pk %}#reviews" aria-label="التقييم {{ shop.rating_avg|rating }} من 5، {{ shop.rating_count }}">
-        {% include "partials/icons.html" with name="star" %}<span class="card-rating__value">{{ shop.rating_avg|rating }}</span><span class="card-rating__count">({{ shop.rating_count }})</span>
-      </a>
-    {% endif %}
-  </div>
+  <span class="shop-card__icon" aria-hidden="true">{% with icon="cat-"|add:shop.category %}{% include "partials/icons.html" with name=icon %}{% endwith %}</span>
 
-  <p class="shop-card__meta">
-    <span class="tag">{{ shop.get_category_display }}</span>
-    <span class="shop-card__address">
-      {% include "partials/icons.html" with name="pin" %}
-      <span>{{ shop.address }}</span>
-    </span>
-  </p>
+  <div class="shop-card__body">
+    <div class="shop-card__top">
+      <h2 class="shop-card__name"><a class="shop-card__link" href="{% url 'shop_detail' shop.pk %}">{{ shop.name }}</a>{% if shop.is_verified %}<span class="verified" title="محل موثّق من إدارة دلّني">{% include "partials/icons.html" with name="verified" %}<span class="sr-only">موثّق</span></span>{% endif %}</h2>
+      {% if shop.rating_count %}
+        <a class="card-rating" href="{% url 'shop_detail' shop.pk %}#reviews" aria-label="التقييم {{ shop.rating_avg|rating }} من 5، من {{ shop.rating_count|count_ar:'تقييم,تقييمين,تقييمات' }}">
+          {% include "partials/icons.html" with name="star" %}<span class="card-rating__value">{{ shop.rating_avg|rating }}</span><span class="card-rating__count">({{ shop.rating_count }})</span>
+        </a>
+      {% endif %}
+    </div>
 
-  <div class="shop-card__foot">
-    <p class="status {% if state.is_open %}status--open{% else %}status--closed{% endif %}">
-      <span class="status__dot"></span>
-      {{ state.label }}
-      <span class="status__detail">· {{ state.detail }}</span>
+    <p class="shop-card__meta">
+      <span class="tag">{{ shop.get_category_display }}</span>
+      <span class="shop-card__address">
+        {% include "partials/icons.html" with name="pin" %}
+        <span>{{ shop.address }}</span>
+      </span>
     </p>
 
-    <div class="shop-card__actions">
-      <a class="btn btn--call" href="{{ shop.tel_link }}">
-        {% include "partials/icons.html" with name="phone" %}اتصل
+    <div class="shop-card__foot">
+      <p class="status {% if state.is_open %}status--open{% else %}status--closed{% endif %}">
+        <span class="status__dot"></span>
+        {{ state.label }}
+        <span class="status__detail">· {{ state.detail }}</span>
+      </p>
+      <a class="btn btn--call-soft shop-card__call" href="{{ shop.tel_link }}" title="اتصل" aria-label="اتصل بـ {{ shop.name }}">
+        {% include "partials/icons.html" with name="phone" %}
       </a>
-      <a class="btn btn--ghost" href="{% url 'shop_detail' shop.pk %}">التفاصيل</a>
     </div>
   </div>
 </li>

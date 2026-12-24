@@ -4,9 +4,12 @@
 
 {% block content %}
 <div class="dash-head">
-  <div>
-    <h1 class="dash-head__title">{{ shop.name }}</h1>
-    <p class="dash-head__sub">{{ shop.get_category_display }} · {{ shop.address }}</p>
+  <div class="dash-head__id">
+    <span class="shop-hero__icon" aria-hidden="true">{% with icon="cat-"|add:shop.category %}{% include "partials/icons.html" with name=icon %}{% endwith %}</span>
+    <div>
+      <h1 class="dash-head__title">{{ shop.name }}{% if shop.is_verified %}<span class="verified" title="محل موثّق من إدارة دلّني">{% include "partials/icons.html" with name="verified" %}<span class="sr-only">موثّق</span></span>{% endif %}</h1>
+      <p class="dash-head__sub">{{ shop.get_category_display }} · {{ shop.address }}</p>
+    </div>
   </div>
   <a class="btn btn--ghost btn--sm" href="{% url 'shop_edit' %}">تعديل البيانات</a>
 </div>
@@ -18,18 +21,28 @@
   </div>
 {% endif %}
 
+{# ملخص سريع: الحالة، التقييم، المنتجات #}
 <section class="section">
-  <div class="card card--pad">
-    <p class="status {% if state.is_open %}status--open{% else %}status--closed{% endif %}">
-      <span class="status__dot"></span>{{ state.label }}
-      <span class="status__detail">· {{ state.detail }}</span>
-    </p>
-    <p class="small muted mt-12">
-      صفحتك العامة:
-      <a href="{% url 'shop_detail' shop.pk %}" class="link">شوف الصفحة زي ما الناس شايفاها</a>
-    </p>
-    <p class="small muted mt-4">آخر تحديث: {{ shop.updated_at|ar_datetime }}</p>
+  <div class="card owner-stats">
+    <div class="owner-stat">
+      <span class="owner-stat__label">الحالة دلوقتي</span>
+      <p class="status {% if state.is_open %}status--open{% else %}status--closed{% endif %}">
+        <span class="status__dot"></span>{{ state.label }}
+      </p>
+      <span class="owner-stat__note">{{ state.detail }}</span>
+    </div>
+    <a class="owner-stat" href="{% url 'shop_detail' shop.pk %}#reviews">
+      <span class="owner-stat__label">التقييم</span>
+      <span class="owner-stat__value">{% if shop.rating_count %}{% include "partials/icons.html" with name="star" %}{{ shop.rating_avg|rating }}{% else %}—{% endif %}</span>
+      <span class="owner-stat__note">{% if shop.rating_count %}{{ shop.rating_count|count_ar:"تقييم,تقييمين,تقييمات" }}{% else %}لسه مفيش تقييمات{% endif %}</span>
+    </a>
+    <div class="owner-stat">
+      <span class="owner-stat__label">المنتجات</span>
+      <span class="owner-stat__value num">{{ products|length }}</span>
+      <span class="owner-stat__note">آخر تحديث {{ shop.updated_at|ar_datetime }}</span>
+    </div>
   </div>
+  <a class="btn btn--ghost owner-link" href="{% url 'shop_detail' shop.pk %}">شوف صفحتك زي ما الناس شايفاها</a>
 </section>
 
 <section class="section">

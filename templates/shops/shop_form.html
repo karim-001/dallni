@@ -70,7 +70,7 @@
     </div>
   </div>
 
-  <div class="form-actions">
+  <div class="form-actions form-actions--sticky">
     <button class="btn btn--primary" type="submit">{% if is_new %}أنشئ صفحة المحل{% else %}حفظ التعديلات{% endif %}</button>
     <a class="btn btn--ghost" href="{% if is_new %}{% url 'home' %}{% else %}{% url 'my_shop' %}{% endif %}">إلغاء</a>
   </div>

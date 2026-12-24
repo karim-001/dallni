@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0FB981">
+  <meta name="theme-color" content="#0B2540">
   <meta name="description" content="دلّني — دليل محلات وخدمات بلدك: صيدليات، مطاعم، سوبر ماركت، مخابز، كافيهات وصنايعية، بمواعيدهم وأرقامهم.">
   <title>{% block title %}دلّني — دليل محلات بلدك{% endblock %}</title>
   <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
@@ -34,7 +34,7 @@
           </form>
         {% else %}
           <a class="navlink" href="{% url 'login' %}">دخول</a>
-          <a class="btn btn--primary btn--sm" href="{% url 'signup' %}?type=owner">سجّل متجرك</a>
+          <a class="btn btn--accent btn--sm" href="{% url 'signup' %}?type=owner">سجّل متجرك</a>
         {% endif %}
       </nav>
     </div>

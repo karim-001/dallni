@@ -4,7 +4,6 @@
 
 {% block content %}
 <section class="hero">
-  <p class="hero__kicker">{% include "partials/icons.html" with name="pin" %}دليل محلات بلدك</p>
   <h1 class="hero__title">اعرف مين فاتح دلوقتي، ووصل للي محتاجه في دقيقة</h1>
   <p class="hero__sub">صيدليات، مطاعم، سوبر ماركت، مخابز، كافيهات وصنايعية — كلهم في مكان واحد، بمواعيدهم وأرقامهم.</p>
 
@@ -16,12 +15,13 @@
     </div>
     {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
     {% if open_only %}<input type="hidden" name="open" value="1">{% endif %}
-    <button class="btn btn--primary search__btn" type="submit">دوّر</button>
+    <button class="btn btn--accent search__btn" type="submit">دوّر</button>
   </form>
 
   <p class="stats">
-    <span>{{ shop_count|count_ar:"محل,محلين,محلات" }} في الدليل · الموثّق منها <span class="num">{{ verified_count }}</span></span>
-    <span class="stats__note">المواعيد بيحدّثها أصحاب المحلات بنفسهم</span>
+    <span>{% include "partials/icons.html" with name="store" %}{{ shop_count|count_ar:"محل,محلين,محلات" }} في الدليل</span>
+    <span class="stats__verified">{% include "partials/icons.html" with name="verified" %}<span class="num">{{ verified_count }}</span> موثّقين</span>
+    <span>{% include "partials/icons.html" with name="clock" %}المواعيد من أصحاب المحلات</span>
   </p>
 </section>
 
@@ -38,7 +38,7 @@
   <span class="filterbar__sep" aria-hidden="true"></span>
   {% for chip in chips %}
     <a class="chip{% if chip.active %} chip--active{% endif %}" href="{{ chip.url }}"
-       {% if chip.active %}aria-current="true"{% endif %}>{{ chip.label }}</a>
+       {% if chip.active %}aria-current="true"{% endif %}>{% if chip.value %}{% with icon="cat-"|add:chip.value %}{% include "partials/icons.html" with name=icon %}{% endwith %}{% endif %}{{ chip.label }}</a>
   {% endfor %}
 </nav>
 

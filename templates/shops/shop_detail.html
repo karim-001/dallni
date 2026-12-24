@@ -10,14 +10,18 @@
   {# ---------- رأس الصفحة: الاسم والحالة والتواصل ---------- #}
   <header class="card shop-hero">
     <div class="shop-hero__main">
-      <div class="shop-hero__tags">
-        <span class="tag">{{ shop.get_category_display }}</span>
-        {% if not shop.is_verified %}<span class="badge badge--pending">قيد المراجعة</span>{% endif %}
+      <div class="shop-hero__id">
+        <span class="shop-hero__icon" aria-hidden="true">{% with icon="cat-"|add:shop.category %}{% include "partials/icons.html" with name=icon %}{% endwith %}</span>
+        <div class="shop-hero__titles">
+          <div class="shop-hero__tags">
+            <span class="tag">{{ shop.get_category_display }}</span>
+            {% if not shop.is_verified %}<span class="badge badge--pending">قيد المراجعة</span>{% endif %}
+          </div>
+          <h1 class="shop-hero__name">
+            {{ shop.name }}{% if shop.is_verified %}<span class="verified verified--lg" title="محل موثّق من إدارة دلّني">{% include "partials/icons.html" with name="verified" %}<span class="sr-only">موثّق</span></span>{% endif %}
+          </h1>
+        </div>
       </div>
-
-      <h1 class="shop-hero__name">
-        {{ shop.name }}{% if shop.is_verified %}<span class="verified verified--lg" title="محل موثّق من إدارة دلّني">{% include "partials/icons.html" with name="verified" %}<span class="sr-only">موثّق</span></span>{% endif %}
-      </h1>
 
       {% if shop.rating_count %}
         <a class="rating-line" href="#reviews">
@@ -43,7 +47,7 @@
     </div>
 
     <div class="shop-hero__actions">
-      <a class="btn btn--primary" href="{{ shop.tel_link }}">
+      <a class="btn btn--call" href="{{ shop.tel_link }}">
         {% include "partials/icons.html" with name="phone" %}اتصل بالمحل
       </a>
       <a class="btn btn--ghost" href="{{ shop.whatsapp_link }}" target="_blank" rel="noopener">
@@ -144,7 +148,7 @@
       <div class="hours">
         {% for weekday, day_name, row in hours %}
           <div class="hours__row{% if weekday == today %} hours__row--today{% endif %}">
-            <span class="hours__day">{{ day_name }}{% if weekday == today %}<span class="hours__today-badge">النهاردة</span>{% endif %}</span>
+            <span class="hours__day">{% if weekday == today %}النهاردة <span class="hours__dayname">({{ day_name }})</span>{% else %}{{ day_name }}{% endif %}</span>
             {% if row and not row.is_closed and row.open_time and row.close_time %}
               <span class="hours__time">{{ row.open_time|clock }} – {{ row.close_time|clock }}</span>
             {% else %}
@@ -238,6 +242,16 @@
       <p class="muted block__empty">فيه تقييمات بالنجوم بس، ومحدش كتب تعليق لسه.</p>
     {% endif %}
   </section>
+
+  {# على الموبايل: الاتصال والواتساب ثابتين تحت الشاشة طول ما انت في صفحة المحل #}
+  <div class="action-bar" role="group" aria-label="تواصل مع {{ shop.name }}">
+    <a class="btn btn--call" href="{{ shop.tel_link }}">
+      {% include "partials/icons.html" with name="phone" %}اتصل
+    </a>
+    <a class="btn btn--ghost" href="{{ shop.whatsapp_link }}" target="_blank" rel="noopener">
+      {% include "partials/icons.html" with name="whatsapp" %}واتساب
+    </a>
+  </div>
 
 </div>
 {% endblock %}
