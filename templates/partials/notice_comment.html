@@ -1,0 +1,43 @@
+{% load dallni %}
+{# تعليق واحد. في صفحة الإعلان (`can_reply`) بيظهر تحته الردود وزرار "رد". #}
+<li class="comment{% if comment.parent_id %} comment--reply{% endif %}" id="comment-{{ comment.pk }}">
+  {% if comment.parent_id %}{% include "partials/avatar.html" with person=comment.author size="xs" %}{% else %}{% include "partials/avatar.html" with person=comment.author size="sm" %}{% endif %}
+  <div class="comment__main">
+    <div class="comment__bubble">
+      <div class="comment__head">
+        <span class="comment__name">{{ comment.author.public_name }}</span>
+        {% if comment.author_id == notice.author_id %}<span class="comment__badge">صاحب الإعلان</span>{% endif %}
+      </div>
+      <p class="comment__text">{{ comment.body }}</p>
+    </div>
+    <div class="comment__tools">
+      <time class="comment__date" datetime="{{ comment.created_at|date:'c' }}">{{ comment.created_at|ar_datetime }}</time>
+      {% if can_reply and user.is_authenticated %}
+        <details class="comment__reply">
+          <summary class="link-btn"><span class="when-closed">رد</span><span class="when-open">إلغاء</span></summary>
+          <form class="composer composer--reply" method="post" action="{% url 'notice_comment' notice.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="parent" value="{{ comment.parent_id|default:comment.pk }}">
+            <label class="sr-only" for="reply-{{ comment.pk }}">ردك على {{ comment.author.public_name }}</label>
+            <textarea class="composer__input" id="reply-{{ comment.pk }}" name="body" rows="1" maxlength="500" required placeholder="ردك على {{ comment.author.public_name }}"></textarea>
+            <button class="composer__send" type="submit" aria-label="ابعت الرد">{% include "partials/icons.html" with name="send" %}</button>
+          </form>
+        </details>
+      {% endif %}
+      {% if can_reply and user.is_authenticated %}{% if comment.author_id == user.pk or user.is_staff %}
+        <form method="post" action="{% url 'notice_comment_delete' comment.pk %}">
+          {% csrf_token %}
+          <button class="link-btn link-btn--danger" type="submit">امسح</button>
+        </form>
+      {% endif %}{% endif %}
+    </div>
+
+    {% if comment.visible_replies %}
+      <ul class="comment-list comment-list--replies">
+        {% for reply in comment.visible_replies %}
+          {% include "partials/notice_comment.html" with comment=reply %}
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+</li>

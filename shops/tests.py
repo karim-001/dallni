@@ -10,7 +10,7 @@ from accounts.models import User
 
 from .formatting import fmt_count
 from .forms import ProductForm
-from .models import Notice, OpeningHours, Product, Shop
+from .models import Notice, NoticeComment, NoticeLike, Notification, OpeningHours, Product, Review, Shop
 
 # 2026-12-14 يوم اثنين (weekday = 0)
 MONDAY = datetime(2026, 12, 14)
@@ -195,21 +195,22 @@ class NoticeTests(TestCase):
     def test_author_sees_own_pending(self):
         Notice.objects.create(author=self.user, title="معلق", body="x")
         self.client.force_login(self.user)
-        response = self.client.get(reverse("notices"))
+        response = self.client.get(reverse("notice_create"))
         self.assertEqual([n.title for n in response.context["mine"]], ["معلق"])
 
     def test_post_requires_login_and_stays_pending(self):
-        response = self.client.post(reverse("notices"), {"title": "t", "body": "b"})
+        response = self.client.post(reverse("notice_create"), {"title": "t", "body": "b"})
         self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])
         self.assertEqual(Notice.objects.count(), 0)
         self.client.force_login(self.user)
-        self.client.post(reverse("notices"), {"title": "t", "body": "b"})
+        self.client.post(reverse("notice_create"), {"title": "t", "body": "b"})
         self.assertFalse(Notice.objects.get().is_approved)
 
     def test_notice_rate_limit(self):
         self.client.force_login(self.user)
         for i in range(7):
-            self.client.post(reverse("notices"), {"title": f"t{i}", "body": "b"})
+            self.client.post(reverse("notice_create"), {"title": f"t{i}", "body": "b"})
         self.assertEqual(Notice.objects.count(), 5)
 
 
@@ -265,7 +266,7 @@ class ImageTests(TestCase):
 
     def test_notice_with_images_is_resized_webp_without_exif(self):
         response = self.client.post(
-            reverse("notices"),
+            reverse("notice_create"),
             {"title": "عربية للبيع", "body": "تفاصيل", "images": [make_image(gps=True), make_image("b.png", fmt="PNG")]},
         )
         self.assertEqual(response.status_code, 302)
@@ -280,14 +281,14 @@ class ImageTests(TestCase):
 
     def test_too_many_notice_images_rejected(self):
         images = [make_image(f"{i}.jpg", size=(50, 50)) for i in range(4)]
-        response = self.client.post(reverse("notices"), {"title": "t", "body": "b", "images": images})
+        response = self.client.post(reverse("notice_create"), {"title": "t", "body": "b", "images": images})
         self.assertEqual(response.status_code, 200)
         self.assertIn("images", response.context["form"].errors)
         self.assertEqual(Notice.objects.count(), 0)
 
     def test_fake_image_rejected(self):
         fake = SimpleUploadedFile("x.jpg", b"not an image", content_type="image/jpeg")
-        response = self.client.post(reverse("notices"), {"title": "t", "body": "b", "images": [fake]})
+        response = self.client.post(reverse("notice_create"), {"title": "t", "body": "b", "images": [fake]})
         self.assertIn("images", response.context["form"].errors)
 
     def test_product_image_upload_replace_and_delete(self):
@@ -435,3 +436,377 @@ class ReviewTests(TestCase):
         self.assertEqual(stars_step(Decimal("4.3")), 45)
         self.assertEqual(stars_step(Decimal("4.2")), 40)
         self.assertEqual(stars_step(0), 0)
+
+
+@override_settings(MEDIA_ROOT=_MEDIA)
+class CraftsmanTests(TestCase):
+    """الصنايعي: الاسم، الصورة، التليفون، الحرفة. من غير منتجات ولا مواعيد."""
+
+    def setUp(self):
+        self.user = make_user()
+        self.client.force_login(self.user)
+
+    def _post(self, **extra):
+        data = {
+            "category": "craftsman", "trade": "plumber", "name": "سعيد فتحي",
+            "phone": "01211223344", "whatsapp": "", "address": "", "description": "",
+            # الفورمسيت بيتبعت فاضي/غلط، ومفروض يتجاهل للصنايعي
+            "form-TOTAL_FORMS": "7", "form-INITIAL_FORMS": "0",
+        }
+        for i, day in enumerate([5, 6, 0, 1, 2, 3, 4]):
+            data[f"form-{i}-weekday"] = str(day)
+        data.update(extra)
+        return self.client.post(reverse("shop_create"), data)
+
+    def test_craftsman_signup_without_hours_or_address(self):
+        response = self._post(photo=make_image())
+        self.assertRedirects(response, reverse("my_shop"))
+        shop = Shop.objects.get(owner=self.user)
+        self.assertEqual(shop.trade, "plumber")
+        self.assertEqual(shop.kind_label, "سبّاك")
+        self.assertFalse(shop.hours.exists())
+        self.assertTrue(shop.photo.name.endswith(".webp"))
+        self.assertIn("سباك", shop.search_text)
+
+    def test_trade_required_for_craftsman(self):
+        response = self._post(trade="")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Shop.objects.filter(owner=self.user).exists())
+
+    def test_shop_still_needs_address(self):
+        response = self._post(category="pharmacy", trade="plumber")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("address", response.context["form"].errors)
+
+    def test_no_products_for_craftsman(self):
+        self._post()
+        response = self.client.get(reverse("product_create"))
+        self.assertRedirects(response, reverse("my_shop"))
+
+    def test_public_page_and_trade_filter(self):
+        self._post()
+        shop = Shop.objects.get(owner=self.user)
+        make_shop(name="كهربائي تاني", category="craftsman", trade="electrician", hours={})
+        page = self.client.get(reverse("shop_detail", args=[shop.pk]))
+        self.assertNotContains(page, "المنتجات والأسعار")
+        self.assertNotContains(page, "مواعيد العمل")
+        self.assertContains(page, "سبّاك")
+        listing = self.client.get(reverse("home"), {"category": "craftsman", "trade": "plumber"})
+        self.assertContains(listing, "سعيد فتحي")
+        self.assertNotContains(listing, "كهربائي تاني")
+        self.assertNotContains(listing, "chip--open")
+
+
+class ProductOfferTests(TestCase):
+    """العرض: سعر بعد الخصم أقل من الأصلي، والنسبة بتتحسب لوحدها."""
+
+    def test_discount_math(self):
+        product = Product(name="زيت", price=Decimal("78"), sale_price=Decimal("68"))
+        self.assertTrue(product.on_sale)
+        self.assertEqual(product.discount_percent, 13)
+        self.assertEqual(product.saving, Decimal("10"))
+        self.assertEqual(product.current_price, Decimal("68"))
+        self.assertFalse(Product(name="x", price=Decimal("10")).on_sale)
+
+    def test_sale_must_be_lower_than_price(self):
+        form = ProductForm(data={"name": "x", "price": "50", "sale_price": "50"})
+        self.assertFalse(form.is_valid())
+        self.assertIn("sale_price", form.errors)
+        self.assertTrue(ProductForm(data={"name": "x", "price": "50", "sale_price": "40"}).is_valid())
+
+    def test_offer_shows_on_shop_page_first(self):
+        shop = make_shop()
+        Product.objects.create(shop=shop, name="أ منتج عادي", price=20)
+        Product.objects.create(shop=shop, name="ي منتج عليه عرض", price=100, sale_price=75)
+        page = self.client.get(reverse("shop_detail", args=[shop.pk]))
+        html = page.content.decode()
+        self.assertIn('خصم <bdi dir="ltr">25%</bdi>', html)
+        self.assertIn("وفّر 25 ج.م", html)
+        self.assertLess(html.index("ي منتج عليه عرض"), html.index("أ منتج عادي"))
+
+
+
+class NoticeSocialTests(TestCase):
+    """الإعلانات كبوستات: إعجاب واحد لكل حساب، والتعليقات للمسجلين بس."""
+
+    def setUp(self):
+        cache.clear()
+        self.author = make_user()
+        self.other = User.objects.create_user(phone="01299998888", password="x-Pass-1234", name="منى")
+        self.notice = Notice.objects.create(
+            author=self.author, title="درس عربي", body="تفاصيل", is_approved=True, approved_at=timezone.now()
+        )
+
+    def like(self):
+        return self.client.post(reverse("notice_like", args=[self.notice.pk]))
+
+    def test_feed_is_view_only_with_add_link(self):
+        html = self.client.get(reverse("notices")).content.decode()
+        self.assertNotIn("<textarea", html)
+        self.assertIn(reverse("notice_create"), html)
+        self.assertIn("درس عربي", html)
+
+    def test_add_page_requires_login(self):
+        response = self.client.get(reverse("notice_create"))
+        self.assertIn(reverse("login"), response["Location"])
+
+    def test_like_toggles_and_counts_once(self):
+        self.assertIn(reverse("login"), self.like()["Location"])
+        self.client.force_login(self.other)
+        self.like()
+        self.like()
+        self.like()
+        self.notice.refresh_from_db()
+        self.assertEqual(self.notice.like_count, 1)
+        html = self.client.get(reverse("notices")).content.decode()
+        self.assertIn('aria-pressed="true"', html)
+
+    def test_cannot_like_pending_notice(self):
+        pending = Notice.objects.create(author=self.author, title="x", body="y")
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(reverse("notice_like", args=[pending.pk])).status_code, 404)
+
+    def test_comment_only_for_signed_in(self):
+        url = reverse("notice_comment", args=[self.notice.pk])
+        self.assertIn(reverse("login"), self.client.post(url, {"body": "تمام"})["Location"])
+        self.assertEqual(self.notice.comments.count(), 0)
+        self.client.force_login(self.other)
+        self.client.post(url, {"body": "   "})
+        self.assertEqual(self.notice.comments.count(), 0)
+        self.client.post(url, {"body": "أنا مهتمة"})
+        self.notice.refresh_from_db()
+        self.assertEqual(self.notice.comment_count, 1)
+        detail = self.client.get(reverse("notice_detail", args=[self.notice.pk])).content.decode()
+        self.assertIn("أنا مهتمة", detail)
+        self.assertNotIn("01299998888", detail)  # رقم التليفون ما يظهرش
+
+    def test_logged_out_sees_comments_but_no_form(self):
+        self.notice.comments.create(author=self.other, body="سؤال")
+        html = self.client.get(reverse("notice_detail", args=[self.notice.pk])).content.decode()
+        self.assertIn("سؤال", html)
+        self.assertNotIn('class="comment-form"', html)
+        self.assertIn("التعليقات للحسابات المسجلة بس", html)
+
+    def test_delete_own_comment_only(self):
+        comment = self.notice.comments.create(author=self.other, body="سؤال")
+        self.client.force_login(self.author)
+        self.client.post(reverse("notice_comment_delete", args=[comment.pk]))
+        self.assertTrue(NoticeComment.objects.filter(pk=comment.pk).exists())
+        self.client.force_login(self.other)
+        self.client.post(reverse("notice_comment_delete", args=[comment.pk]))
+        self.assertFalse(NoticeComment.objects.filter(pk=comment.pk).exists())
+        self.notice.refresh_from_db()
+        self.assertEqual(self.notice.comment_count, 0)
+
+    def test_admin_hides_comment(self):
+        comment = self.notice.comments.create(author=self.other, body="كلام وحش")
+        staff = User.objects.create_user(phone="01277776666", password="x-Pass-1234", is_staff=True)
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get(reverse("panel:comments")).status_code, 200)
+        self.client.post(reverse("panel:comment_hide", args=[comment.pk]), {"hide": "1"})
+        self.notice.refresh_from_db()
+        self.assertEqual(self.notice.comment_count, 0)
+        html = self.client.get(reverse("notice_detail", args=[self.notice.pk])).content.decode()
+        self.assertNotIn("كلام وحش", html)
+
+    def test_detail_404_for_pending(self):
+        pending = Notice.objects.create(author=self.author, title="x", body="y")
+        self.assertEqual(self.client.get(reverse("notice_detail", args=[pending.pk])).status_code, 404)
+
+
+class NotificationTests(TestCase):
+    """الإشعارات: صاحب الإعلان بيعرف مين اتفاعل، وصاحب التعليق بيعرف مين رد."""
+
+    def setUp(self):
+        cache.clear()
+        self.author = make_user()
+        self.fan = User.objects.create_user(phone="01299998888", password="x-Pass-1234", name="منى")
+        self.third = User.objects.create_user(phone="01266665555", password="x-Pass-1234", name="علي")
+        self.notice = Notice.objects.create(
+            author=self.author, title="درس عربي", body="x", is_approved=True, approved_at=timezone.now()
+        )
+
+    def comment(self, user, body, parent=None):
+        self.client.force_login(user)
+        data = {"body": body}
+        if parent:
+            data["parent"] = parent.pk
+        self.client.post(reverse("notice_comment", args=[self.notice.pk]), data)
+        return NoticeComment.objects.latest("pk")
+
+    def inbox(self, user):
+        return list(Notification.objects.filter(recipient=user).values_list("kind", flat=True))
+
+    def test_like_notifies_author_and_unlike_removes_it(self):
+        self.client.force_login(self.fan)
+        url = reverse("notice_like", args=[self.notice.pk])
+        self.client.post(url)
+        self.assertEqual(self.inbox(self.author), ["like"])
+        self.client.post(url)
+        self.assertEqual(self.inbox(self.author), [])
+
+    def test_own_actions_do_not_notify(self):
+        self.client.force_login(self.author)
+        self.client.post(reverse("notice_like", args=[self.notice.pk]))
+        self.comment(self.author, "تعليقي")
+        self.assertEqual(self.inbox(self.author), [])
+
+    def test_comment_and_reply_thread(self):
+        top = self.comment(self.fan, "لأي سن؟")
+        self.assertEqual(self.inbox(self.author), ["comment"])
+        reply = self.comment(self.author, "من 10 سنين", parent=top)
+        self.assertEqual(reply.parent, top)
+        self.assertEqual(self.inbox(self.fan), ["reply"])
+        # رد على رد بيتحط تحت التعليق الأساسي، واللي في الخيط كلهم يعرفوا
+        nested = self.comment(self.third, "وأنا كمان مهتم", parent=reply)
+        self.assertEqual(nested.parent, top)
+        self.assertEqual(sorted(self.inbox(self.fan)), ["reply", "reply"])
+        self.assertEqual(self.inbox(self.author)[0], "reply")
+
+    def test_reply_shows_under_comment(self):
+        top = self.comment(self.fan, "سؤال")
+        self.comment(self.author, "إجابة", parent=top)
+        html = self.client.get(reverse("notice_detail", args=[self.notice.pk])).content.decode()
+        self.assertIn("comment--reply", html)
+        self.assertIn("صاحب الإعلان", html)
+        feed = self.client.get(reverse("notices")).content.decode()
+        self.assertNotIn("إجابة", feed)  # الردود في صفحة الإعلان بس
+
+    def test_reply_to_other_notice_comment_rejected(self):
+        other = Notice.objects.create(author=self.author, title="y", body="y", is_approved=True)
+        foreign = other.comments.create(author=self.fan, body="x")
+        self.client.force_login(self.third)
+        self.client.post(reverse("notice_comment", args=[self.notice.pk]), {"body": "رد", "parent": foreign.pk})
+        self.assertEqual(self.notice.comments.count(), 0)
+
+    def test_page_marks_read_and_bell_count(self):
+        self.comment(self.fan, "سؤال")
+        self.client.force_login(self.author)
+        home = self.client.get(reverse("home"))
+        self.assertEqual(home.context["unread_notifications"], 1)
+        self.assertIn('class="bell-count"', home.content.decode())
+        page = self.client.get(reverse("notifications")).content.decode()
+        self.assertIn("علّق على إعلانك", page)
+        self.assertIn("inbox__item--new", page)
+        self.assertFalse(Notification.objects.filter(recipient=self.author, is_read=False).exists())
+        self.assertNotIn('class="bell-count"', self.client.get(reverse("home")).content.decode())
+
+    def test_notifications_require_login(self):
+        self.assertIn(reverse("login"), self.client.get(reverse("notifications"))["Location"])
+
+    def test_admin_decision_notifies_author(self):
+        pending = Notice.objects.create(author=self.author, title="جديد", body="x")
+        staff = User.objects.create_user(phone="01277776666", password="x-Pass-1234", is_staff=True)
+        self.client.force_login(staff)
+        self.client.post(reverse("panel:notice_approve", args=[pending.pk]))
+        self.client.post(reverse("panel:notice_approve", args=[pending.pk]))  # مرتين: إشعار واحد
+        self.assertEqual(self.inbox(self.author), ["approved"])
+
+
+@override_settings(MEDIA_ROOT=_MEDIA)
+class AccountAdminTests(TestCase):
+    """البروفايل، وتعطيل/تفعيل/حذف الحسابات من لوحة الإدارة."""
+
+    def setUp(self):
+        cache.clear()
+        self.staff = User.objects.create_user(phone="01277776666", password="x-Pass-1234", is_staff=True)
+        self.owner = User.objects.create_user(phone="01255554444", password="Strong-pass-123", name="حسن")
+        self.owner.make_owner()
+        self.shop = make_shop(owner=self.owner, name="محل حسن")
+        self.fan = User.objects.create_user(phone="01244443333", password="Strong-pass-123", name="منى")
+        self.other_shop = make_shop(name="محل تاني")
+        Review.objects.create(shop=self.other_shop, author=self.fan, rating=1, comment="وحش")
+        self.notice = Notice.objects.create(author=self.fan, title="إعلان منى", body="x", is_approved=True)
+        self.post = Notice.objects.create(author=self.owner, title="إعلان حسن", body="x", is_approved=True)
+        NoticeLike.objects.create(notice=self.post, user=self.fan)
+        self.post.comments.create(author=self.fan, body="تعليق منى")
+
+    def toggle(self, user, active):
+        self.client.force_login(self.staff)
+        return self.client.post(reverse("panel:user_toggle", args=[user.pk]), {"active": "1" if active else "0"})
+
+    def test_profile_name_avatar_and_password(self):
+        self.client.force_login(self.fan)
+        self.assertEqual(self.client.get(reverse("profile")).status_code, 200)
+        self.client.post(reverse("profile"), {"action": "profile", "name": "منى علي", "avatar": make_image()})
+        self.fan.refresh_from_db()
+        self.assertEqual(self.fan.name, "منى علي")
+        self.assertTrue(self.fan.avatar.name.endswith(".webp"))
+        html = self.client.get(reverse("home")).content.decode()
+        self.assertIn(self.fan.avatar.url, html)  # في قايمة الحساب
+        response = self.client.post(reverse("profile"), {
+            "action": "password", "old_password": "Strong-pass-123",
+            "new_password1": "Another-pass-456", "new_password2": "Another-pass-456",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.fan.refresh_from_db()
+        self.assertTrue(self.fan.check_password("Another-pass-456"))
+        self.assertEqual(self.client.get(reverse("profile")).status_code, 200)  # لسه داخل
+
+    def test_wrong_old_password_rejected(self):
+        self.client.force_login(self.fan)
+        response = self.client.post(reverse("profile"), {
+            "action": "password", "old_password": "nope",
+            "new_password1": "Another-pass-456", "new_password2": "Another-pass-456",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["password_form"].errors)
+
+    def test_disable_owner_hides_shop_and_notices(self):
+        self.toggle(self.owner, False)
+        self.client.logout()
+        home = self.client.get(reverse("home")).content.decode()
+        self.assertNotIn("محل حسن", home)
+        self.assertEqual(self.client.get(reverse("shop_detail", args=[self.shop.pk])).status_code, 404)
+        self.assertNotIn("إعلان حسن", self.client.get(reverse("notices")).content.decode())
+        self.assertEqual(self.client.get(reverse("notice_detail", args=[self.post.pk])).status_code, 404)
+        # بعد التفعيل كل حاجة ترجع
+        self.toggle(self.owner, True)
+        self.client.logout()
+        self.assertIn("محل حسن", self.client.get(reverse("home")).content.decode())
+        self.assertIn("إعلان حسن", self.client.get(reverse("notices")).content.decode())
+
+    def test_disable_customer_hides_reviews_comments_likes(self):
+        self.other_shop.refresh_from_db()
+        self.assertEqual(self.other_shop.rating_count, 1)
+        self.toggle(self.fan, False)
+        self.other_shop.refresh_from_db()
+        self.post.refresh_from_db()
+        self.assertEqual(self.other_shop.rating_count, 0)
+        self.assertEqual((self.post.like_count, self.post.comment_count), (0, 0))
+        self.client.logout()
+        detail = self.client.get(reverse("notice_detail", args=[self.post.pk])).content.decode()
+        self.assertNotIn("تعليق منى", detail)
+        self.assertNotIn("وحش", self.client.get(reverse("shop_detail", args=[self.other_shop.pk])).content.decode())
+        self.toggle(self.fan, True)
+        self.other_shop.refresh_from_db()
+        self.post.refresh_from_db()
+        self.assertEqual(self.other_shop.rating_count, 1)
+        self.assertEqual((self.post.like_count, self.post.comment_count), (1, 1))
+
+    def test_disabled_account_cannot_log_in(self):
+        self.toggle(self.fan, False)
+        self.client.logout()
+        response = self.client.post(reverse("login"), {"username": "01244443333", "password": "Strong-pass-123"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("متعطّل", response.content.decode())
+
+    def test_delete_requires_phone_and_removes_everything(self):
+        self.client.force_login(self.staff)
+        url = reverse("panel:user_delete", args=[self.owner.pk])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.post(url, {"confirm_phone": "0100"})
+        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+        self.client.post(url, {"confirm_phone": "01255554444"})
+        self.assertFalse(User.objects.filter(pk=self.owner.pk).exists())
+        self.assertFalse(Shop.objects.filter(pk=self.shop.pk).exists())
+        self.assertFalse(Notice.objects.filter(pk=self.post.pk).exists())
+
+    def test_staff_accounts_protected_and_page_staff_only(self):
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(reverse("panel:users")).status_code, 200)
+        self.assertEqual(
+            self.client.post(reverse("panel:user_toggle", args=[self.staff.pk]), {"active": "0"}).status_code, 404
+        )
+        self.client.force_login(self.fan)
+        self.assertEqual(self.client.get(reverse("panel:users")).status_code, 302)

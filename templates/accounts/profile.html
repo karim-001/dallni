@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load dallni %}
+{% block title %}حسابي — دلّني{% endblock %}
+
+{% block content %}
+<div class="profile-head">
+  {% include "partials/avatar.html" with person=user size="lg" %}
+  <div>
+    <h1 class="page-head__title">{{ user.public_name }}</h1>
+    <p class="page-head__sub">
+      {% if user.is_staff %}مسؤول الموقع{% else %}{{ user.get_account_type_display }}{% endif %}
+      · <bdi dir="ltr">{{ user.phone }}</bdi>
+      · عضو من {{ user.date_joined|date:"Y" }}
+    </p>
+  </div>
+</div>
+
+<div class="profile-grid">
+  <form method="post" enctype="multipart/form-data" class="card form-card" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="profile">
+    <h2 class="section__title mb-12">بياناتك</h2>
+    {% with form=profile_form %}
+      {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+      {% for field in form %}
+        {% if field.name == "remove_avatar" %}
+          <label class="check">{{ field }} <span>{{ field.label }}</span></label>
+        {% else %}
+          <div class="field{% if field.errors %} field--error{% endif %}">
+            <label class="field__label" for="{{ field.id_for_label }}">{% if field.name == "avatar" %}{% if user.avatar %}غيّر الصورة الشخصية{% else %}ضيف صورة شخصية{% endif %}{% else %}{{ field.label }}{% endif %}</label>
+            {{ field }}
+            {% if field.help_text %}<p class="field__hint">{{ field.help_text }}</p>{% endif %}
+            {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    {% endwith %}
+    <p class="field__hint">رقم موبايلك مش بيظهر للناس أبدًا، بيظهر اسمك وصورتك بس.</p>
+    <div class="form-actions">
+      <button class="btn btn--primary" type="submit">احفظ</button>
+    </div>
+  </form>
+
+  <form method="post" class="card form-card" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="password">
+    <h2 class="section__title mb-12">تغيير كلمة السر</h2>
+    {% with form=password_form %}
+      {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+      {% for field in form %}
+        <div class="field{% if field.errors %} field--error{% endif %}">
+          <label class="field__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.name == "new_password1" %}<p class="field__hint">{{ field.help_text }}</p>{% endif %}
+          {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+        </div>
+      {% endfor %}
+    {% endwith %}
+    <div class="form-actions">
+      <button class="btn btn--primary" type="submit">غيّر كلمة السر</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

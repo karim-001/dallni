@@ -1,0 +1,9 @@
+{% extends "errors/base_error.html" %}
+{% block title %}مش مسموح — دلّني{% endblock %}
+{% block error_code %}403{% endblock %}
+{% block error_title %}الصفحة دي مش متاحة ليك{% endblock %}
+{% block error_text %}لو دي صفحة متجرك أو لوحة الإدارة، اتأكد إنك داخل بالحساب الصح.{% endblock %}
+{% block error_actions %}
+  <a class="btn btn--primary" href="{% url 'home' %}">الصفحة الرئيسية</a>
+  <a class="btn btn--ghost" href="{% url 'login' %}">ادخل بحساب تاني</a>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "panel/base.html" %}
+{% load dallni %}
+{% block panel_title %}الحسابات{% endblock %}
+{% block heading %}الحسابات{% endblock %}
+
+{% block panel %}
+<p class="muted mt-12">الحساب المتعطّل مش بيقدر يدخل، ومحله وإعلاناته وتعليقاته وتقييماته بتختفي من الموقع. لو رجّعته، كل ده بيرجع ظاهر زي ما كان.</p>
+
+<form class="search panel-search" method="get" role="search">
+  <input type="hidden" name="status" value="{{ status }}">
+  <div class="search__box">
+    <span class="search__icon">{% include "partials/icons.html" with name="search" %}</span>
+    <input class="search__input" type="search" name="q" value="{{ query }}"
+           placeholder="الاسم أو رقم الموبايل أو اسم المحل" aria-label="دوّر في الحسابات">
+  </div>
+  <button class="btn btn--ghost search__btn" type="submit">دوّر</button>
+</form>
+
+<div class="browse-head">
+  <nav class="segmented" aria-label="نوع الحساب">
+    {% for key, label in filters %}
+      <a class="segmented__item{% if key == status %} segmented__item--active{% endif %}"
+         href="?status={{ key }}{% if query %}&q={{ query|urlencode }}{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <span class="result-count">{{ page.paginator.count|count_ar:"حساب,حسابين,حسابات" }}</span>
+</div>
+
+{% if page.object_list %}
+  <ul class="card review-list review-list--panel">
+    {% for person in page.object_list %}
+      <li class="review-row user-row{% if not person.is_active %} user-row--off{% endif %}">
+        {% include "partials/avatar.html" with person=person %}
+        <div class="review-row__main">
+          <div class="review-row__title">
+            <span class="strong">{{ person.display_name }}</span>
+            <span class="badge">{{ person.get_account_type_display }}</span>
+            {% if not person.is_active %}<span class="badge badge--rejected">متعطّل</span>{% endif %}
+          </div>
+          <p class="review-row__meta">
+            <a class="phone-number" href="tel:{{ person.phone }}">{{ person.phone }}</a>
+            · سجّل {{ person.date_joined|ar_datetime }}
+          </p>
+          <p class="review-row__meta">
+            {% if person.shop %}<a href="{% url 'shop_detail' person.shop.pk %}" target="_blank" rel="noopener">{{ person.shop.name }}</a> · {% endif %}
+            {{ person.notice_total|count_ar:"إعلان,إعلانين,إعلانات" }} ·
+            {{ person.comment_total|count_ar:"تعليق,تعليقين,تعليقات" }} ·
+            {{ person.review_total|count_ar:"تقييم,تقييمين,تقييمات" }}
+          </p>
+        </div>
+        <div class="review-row__actions">
+          <form method="post" action="{% url 'panel:user_toggle' person.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            {% if person.is_active %}
+              <button class="btn btn--ghost btn--sm" name="active" value="0" type="submit">عطّل</button>
+            {% else %}
+              <button class="btn btn--primary btn--sm" name="active" value="1" type="submit">فعّل</button>
+            {% endif %}
+          </form>
+          <a class="btn btn--danger btn--sm" href="{% url 'panel:user_delete' person.pk %}">احذف</a>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pager.html" %}
+{% else %}
+  <p class="card card--pad muted mt-12">مفيش حسابات هنا.</p>
+{% endif %}
+{% endblock %}

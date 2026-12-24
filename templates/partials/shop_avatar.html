@@ -1,0 +1,2 @@
+{# صورة المحل/الصنايعي، ولو مفيش: أيقونة النوع. يحتاج `shop` و `cls` (shop-card__icon أو shop-hero__icon). صورة الصنايعي دايرة. #}
+{% if shop.photo %}<img class="{{ cls }} avatar-photo{% if shop.is_craftsman %} avatar-photo--person{% endif %}" src="{{ shop.photo.url }}" alt="{% if shop.is_craftsman %}صورة {{ shop.name }}{% else %}لوجو {{ shop.name }}{% endif %}" loading="lazy">{% else %}<span class="{{ cls }}" aria-hidden="true">{% with icon="cat-"|add:shop.category %}{% include "partials/icons.html" with name=icon %}{% endwith %}</span>{% endif %}

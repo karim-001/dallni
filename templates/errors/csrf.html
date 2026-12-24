@@ -1,0 +1,9 @@
+{% extends "errors/base_error.html" %}
+{% block title %}الصفحة محتاجة تتحدّث — دلّني{% endblock %}
+{% block error_code %}{% endblock %}
+{% block error_title %}{% if no_cookie %}محتاجين الكوكيز تكون شغالة{% else %}الصفحة كانت قديمة{% endif %}{% endblock %}
+{% block error_text %}{% if no_cookie %}الدخول والتسجيل محتاجين المتصفح يقبل الكوكيز. شغّلها من إعدادات المتصفح وجرّب تاني.{% else %}يمكن الصفحة فضلت مفتوحة كتير، أو دخلت من تاب تاني. افتحها من جديد وجرّب تاني.{% endif %}{% endblock %}
+{% block error_actions %}
+  <a class="btn btn--primary" href="{% url 'login' %}">صفحة الدخول</a>
+  <a class="btn btn--ghost" href="{% url 'home' %}">الصفحة الرئيسية</a>
+{% endblock %}

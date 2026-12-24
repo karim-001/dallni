@@ -1,41 +1,51 @@
 {% extends "base.html" %}
-{% block title %}{% if is_new %}افتح صفحة متجرك{% else %}تعديل بيانات المحل{% endif %} — دلّني{% endblock %}
+{% block title %}{% if is_new %}افتح صفحتك في دلّني{% else %}تعديل بياناتك{% endif %} — دلّني{% endblock %}
 
 {% block content %}
 <div class="page-head">
-  <h1 class="page-head__title">{% if is_new %}افتح صفحة متجرك{% else %}تعديل بيانات المحل{% endif %}</h1>
+  <h1 class="page-head__title">{% if is_new %}افتح صفحتك في دلّني{% else %}تعديل بياناتك{% endif %}</h1>
   <p class="page-head__sub">
     {% if is_new %}
-      املا البيانات دي مرة واحدة، وتقدر تعدّلها في أي وقت. المحل بيبدأ "قيد المراجعة" لحد ما الإدارة توثّقه.
+      محل أو صنايعي: املا البيانات دي مرة واحدة، وتقدر تعدّلها في أي وقت. الصفحة بتبدأ "قيد المراجعة" لحد ما الإدارة توثّقها.
     {% else %}
-      أي تعديل هنا بيظهر فورًا على صفحة المحل العامة.
+      أي تعديل هنا بيظهر فورًا على صفحتك العامة.
     {% endif %}
   </p>
 </div>
 
-<form method="post" novalidate>
+{# الصنايعي (النوع = صنايعي): تظهر الحرفة وتختفي المواعيد. التبديل بـ CSS :has من غير JS، والسيرفر بيتجاهل اللي مش ليه #}
+<form class="shop-form" method="post" enctype="multipart/form-data" novalidate>
   {% csrf_token %}
 
   <div class="card form-card">
-    <h2 class="section__title mb-16">بيانات المحل</h2>
+    <h2 class="section__title mb-16">البيانات الأساسية</h2>
 
     {% if form.non_field_errors %}
       {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     {% endif %}
 
     {% for field in form %}
-      <div class="field{% if field.errors %} field--error{% endif %}">
+      {% if field.name == "remove_photo" %}
+        <label class="check mb-16">{{ field }} {{ field.label }}</label>
+      {% else %}
+      <div class="field{% if field.errors %} field--error{% endif %}{% if field.name == 'trade' %} for-craft{% endif %}">
         <label class="field__label" for="{{ field.id_for_label }}">
-          {{ field.label }}{% if field.field.required %}<span class="req">*</span>{% endif %}
+          {% if field.name == "name" %}<span class="for-shop">اسم المحل</span><span class="for-craft">اسمك</span>{% else %}{{ field.label }}{% endif %}
+          {% if field.field.required or field.name == "trade" %}<span class="req">*</span>{% elif field.name == "address" %}<span class="req for-shop">*</span>{% endif %}
         </label>
+        {% if field.name == "photo" and form.instance.photo %}
+          <img class="thumb thumb--lg" src="{{ form.instance.photo.url }}" alt="" loading="lazy">
+        {% endif %}
         {{ field }}
+        {% if field.name == "address" %}<p class="field__hint for-craft">اختياري: المنطقة اللي بتشتغل فيها.</p>{% endif %}
         {% if field.help_text %}<p class="field__hint">{{ field.help_text }}</p>{% endif %}
         {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
       </div>
+      {% endif %}
     {% endfor %}
   </div>
 
-  <div class="card form-card">
+  <div class="card form-card for-shop">
     <h2 class="section__title">مواعيد العمل</h2>
     <p class="field__hint mb-12">
       حدّد ميعاد الفتح والقفل لكل يوم. لو المحل بيقفل بعد نص الليل، خلي ميعاد القفل أصغر من ميعاد الفتح (مثلًا من 6 م إلى 2 ص).
@@ -71,7 +81,7 @@
   </div>
 
   <div class="form-actions form-actions--sticky">
-    <button class="btn btn--primary" type="submit">{% if is_new %}أنشئ صفحة المحل{% else %}حفظ التعديلات{% endif %}</button>
+    <button class="btn btn--primary" type="submit">{% if is_new %}أنشئ صفحتي{% else %}حفظ التعديلات{% endif %}</button>
     <a class="btn btn--ghost" href="{% if is_new %}{% url 'home' %}{% else %}{% url 'my_shop' %}{% endif %}">إلغاء</a>
   </div>
 </form>

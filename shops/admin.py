@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.utils import timezone
 from django.utils.html import format_html
 
-from .models import Notice, NoticeImage, OpeningHours, Product, ProductRating, Review, Shop
+from .models import Notice, NoticeComment, NoticeImage, OpeningHours, Product, ProductRating, Review, Shop
 
 
 def _preview(image):
@@ -106,3 +106,12 @@ class ProductRatingAdmin(admin.ModelAdmin):
     list_display = ("product", "author", "rating", "updated_at")
     list_filter = ("rating",)
     raw_id_fields = ("product", "author")
+
+
+@admin.register(NoticeComment)
+class NoticeCommentAdmin(admin.ModelAdmin):
+    list_display = ("notice", "author", "is_hidden", "created_at")
+    list_filter = ("is_hidden",)
+    list_editable = ("is_hidden",)
+    search_fields = ("body", "author__phone", "author__name", "notice__title")
+    raw_id_fields = ("notice", "author")

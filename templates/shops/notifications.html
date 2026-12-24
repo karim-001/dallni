@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load dallni %}
+{% block title %}الإشعارات — دلّني{% endblock %}
+
+{% block content %}
+<div class="page-head page-head--action">
+  <div>
+    <h1 class="page-head__title">الإشعارات</h1>
+    <p class="page-head__sub">مين اتفاعل مع إعلاناتك ورد على تعليقاتك، وقرار الإدارة في إعلاناتك.</p>
+  </div>
+  {% if unread_notifications %}
+    <form method="post" action="{% url 'notifications_read_all' %}">
+      {% csrf_token %}
+      <button class="btn btn--ghost btn--sm" type="submit">علّم الكل كمقروء</button>
+    </form>
+  {% endif %}
+</div>
+
+{% if page.object_list %}
+  <ul class="card inbox">
+    {% for item in page.object_list %}
+      <li class="inbox__item{% if item.pk in unread_ids %} inbox__item--new{% endif %}">
+        <a class="inbox__link" href="{{ item.url }}">
+          <span class="inbox__icon inbox__icon--{{ item.kind }}" aria-hidden="true">
+            {% if item.kind == "like" %}{% include "partials/icons.html" with name="like" %}
+            {% elif item.kind == "approved" %}{% include "partials/icons.html" with name="check" %}
+            {% elif item.kind == "rejected" %}{% include "partials/icons.html" with name="info" %}
+            {% else %}{% include "partials/icons.html" with name="comment" %}{% endif %}
+          </span>
+          <span class="inbox__text">
+            <span class="inbox__line">
+              {% if item.kind == "like" %}<strong>{{ item.actor.public_name }}</strong> عجبه إعلانك «{{ item.notice.title }}»
+              {% elif item.kind == "comment" %}<strong>{{ item.actor.public_name }}</strong> علّق على إعلانك «{{ item.notice.title }}»
+              {% elif item.kind == "reply" %}<strong>{{ item.actor.public_name }}</strong> رد على تعليقك في «{{ item.notice.title }}»
+              {% elif item.kind == "approved" %}إعلانك «{{ item.notice.title }}» <strong>اتنشر</strong>
+              {% else %}إعلانك «{{ item.notice.title }}» <strong>اترفض</strong> من الإدارة{% endif %}
+            </span>
+            {% if item.comment %}<span class="inbox__quote">{{ item.comment.body|truncatechars:90 }}</span>{% endif %}
+            <time class="inbox__date" datetime="{{ item.created_at|date:'c' }}">{{ item.created_at|ar_datetime }}</time>
+          </span>
+          {% if item.pk in unread_ids %}<span class="inbox__dot"><span class="sr-only">جديد</span></span>{% endif %}
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pager.html" %}
+{% else %}
+  <div class="empty">
+    <div class="empty__icon">{% include "partials/icons.html" with name="bell" %}</div>
+    <p class="empty__title">مفيش إشعارات لسه</p>
+    <p class="empty__text">لما حد يعجبه إعلانك أو يعلّق أو يرد عليك، هتلاقيه هنا.</p>
+    <a class="btn btn--ghost" href="{% url 'notice_create' %}">أضف إعلان</a>
+  </div>
+{% endif %}
+{% endblock %}

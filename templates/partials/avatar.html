@@ -1,0 +1,2 @@
+{# صورة الحساب أو أول حرف من اسمه. محتاج `person`، و`size` اختياري: xs / sm / lg #}
+<span class="review__avatar{% if size %} review__avatar--{{ size }}{% endif %}{% if person.avatar %} review__avatar--photo{% endif %}" aria-hidden="true">{% if person.avatar %}<img src="{{ person.avatar.url }}" alt="" loading="lazy">{% else %}{{ person.public_name|first }}{% endif %}</span>

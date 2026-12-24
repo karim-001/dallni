@@ -47,6 +47,10 @@ class OpenState:
 
 
 class ShopQuerySet(models.QuerySet):
+    def public(self):
+        """المحلات اللي تظهر للناس: صاحبها حسابه مفعّل."""
+        return self.filter(owner__is_active=True)
+
     def with_open_now(self, now=None):
         """يضيف is_open_now من قاعدة البيانات، عشان الفلترة والترتيب والتقسيم لصفحات.
 
@@ -84,6 +88,22 @@ class Shop(models.Model):
         CRAFTSMAN = "craftsman", "صنايعي"
         OTHER = "other", "أخرى"
 
+    class Trade(models.TextChoices):
+        # الصنايعي: دليل أشخاص بالحرفة، من غير منتجات ولا مواعيد
+        PLUMBER = "plumber", "سبّاك"
+        ELECTRICIAN = "electrician", "كهربائي"
+        CARPENTER = "carpenter", "نجّار"
+        PAINTER = "painter", "نقّاش"
+        SMITH = "smith", "حدّاد"
+        AC = "ac", "فني تكييف"
+        APPLIANCES = "appliances", "فني أجهزة منزلية"
+        MECHANIC = "mechanic", "ميكانيكي"
+        TILER = "tiler", "مبلّط سيراميك"
+        PLASTERER = "plasterer", "محارة"
+        ALUMINUM = "aluminum", "ألوميتال"
+        SATELLITE = "satellite", "فني دش"
+        OTHER = "other", "حرفة تانية"
+
     owner = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -96,7 +116,10 @@ class Shop(models.Model):
     )
     phone = models.CharField("رقم التليفون", max_length=20)
     whatsapp = models.CharField("رقم الواتساب", max_length=20, blank=True)
-    address = models.CharField("العنوان", max_length=200)
+    trade = models.CharField("الحرفة", max_length=20, choices=Trade.choices, blank=True)
+    photo = models.ImageField("الصورة (اختياري)", upload_to="shops/", blank=True)
+    # إجباري للمحلات (الفورم بيتأكد)، واختياري للصنايعي
+    address = models.CharField("العنوان", max_length=200, blank=True)
     description = models.TextField("نبذة قصيرة", blank=True, max_length=600)
     is_verified = models.BooleanField("موثّق", default=False)
     created_at = models.DateTimeField("تاريخ الإنشاء", auto_now_add=True)
@@ -130,8 +153,21 @@ class Shop(models.Model):
             kwargs["update_fields"] = {*update_fields, "search_text"}
         super().save(*args, **kwargs)
 
+    @property
+    def is_craftsman(self):
+        return self.category == self.Category.CRAFTSMAN
+
+    @property
+    def kind_label(self):
+        """اللي بيتكتب تحت الاسم: الحرفة للصنايعي (سبّاك…)، والنوع للمحل."""
+        if self.is_craftsman and self.trade:
+            return self.get_trade_display()
+        return self.get_category_display()
+
     def build_search_text(self):
         parts = [self.name, self.description, self.address, self.get_category_display()]
+        if self.is_craftsman and self.trade:
+            parts.append(self.get_trade_display())
         if self.pk:
             parts += list(self.products.values_list("name", flat=True))
         return normalize_arabic(" ".join(p for p in parts if p))
@@ -255,6 +291,15 @@ class Product(models.Model):
         decimal_places=2,
         validators=[MinValueValidator(0, "السعر مينفعش يكون بالسالب.")],
     )
+    # العرض: سعر أقل من السعر الأصلي. فاضي = مفيش عرض. النسبة بتتحسب لوحدها.
+    sale_price = models.DecimalField(
+        "سعر العرض (اختياري)",
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0, "السعر مينفعش يكون بالسالب.")],
+    )
     note = models.CharField("ملاحظة (اختياري)", max_length=120, blank=True)
     image = models.ImageField("صورة المنتج (اختياري)", upload_to="products/", blank=True)
     created_at = models.DateTimeField("تاريخ الإضافة", auto_now_add=True)
@@ -268,6 +313,25 @@ class Product(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def on_sale(self):
+        return self.sale_price is not None and self.sale_price < self.price
+
+    @property
+    def current_price(self):
+        return self.sale_price if self.on_sale else self.price
+
+    @property
+    def discount_percent(self):
+        """نسبة الخصم مقرّبة لأقرب رقم صحيح (أقل حاجة 1%)."""
+        if not self.on_sale or not self.price:
+            return 0
+        return max(1, round((self.price - self.sale_price) * 100 / self.price))
+
+    @property
+    def saving(self):
+        return self.price - self.sale_price if self.on_sale else 0
 
 
 class Notice(models.Model):
@@ -284,6 +348,9 @@ class Notice(models.Model):
     approved_at = models.DateTimeField("تاريخ الاعتماد", null=True, blank=True)
     # الإعلان المرفوض بيفضل ظاهر لصاحبه بس، بعلامة "اترفض"
     rejected_at = models.DateTimeField("تاريخ الرفض", null=True, blank=True)
+    # عدد الإعجابات والتعليقات الظاهرة: محفوظين هنا عشان القايمة متعدّش كل مرة (بيتحدّثوا من الإشارات)
+    like_count = models.PositiveIntegerField("عدد الإعجابات", default=0, editable=False)
+    comment_count = models.PositiveIntegerField("عدد التعليقات", default=0, editable=False)
 
     class Meta:
         verbose_name = "إعلان"
@@ -299,6 +366,66 @@ class Notice(models.Model):
     @property
     def is_pending(self):
         return not self.is_approved and self.rejected_at is None
+
+    @property
+    def published_at(self):
+        return self.approved_at or self.created_at
+
+
+class NoticeLike(models.Model):
+    """إعجاب واحد لكل حساب على كل إعلان (الضغطة التانية بتشيله)."""
+
+    notice = models.ForeignKey(Notice, on_delete=models.CASCADE, related_name="likes", verbose_name="الإعلان")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notice_likes", verbose_name="الحساب"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "إعجاب"
+        verbose_name_plural = "الإعجابات"
+        constraints = [models.UniqueConstraint(fields=["notice", "user"], name="one_like_per_user")]
+
+
+class NoticeComment(models.Model):
+    """تعليق على إعلان: للحسابات المسجلة بس، بينشر على طول، والإدارة تقدر تخفيه."""
+
+    notice = models.ForeignKey(Notice, on_delete=models.CASCADE, related_name="comments", verbose_name="الإعلان")
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notice_comments", verbose_name="صاحب التعليق"
+    )
+    # الرد بيتعلّق على التعليق الأساسي (مستوى واحد بس، زي فيسبوك)
+    parent = models.ForeignKey(
+        "self", on_delete=models.CASCADE, null=True, blank=True, related_name="replies", verbose_name="رد على"
+    )
+    body = models.TextField("التعليق", max_length=500)
+    is_hidden = models.BooleanField("مخفي", default=False)
+    created_at = models.DateTimeField("التاريخ", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "تعليق على إعلان"
+        verbose_name_plural = "تعليقات الإعلانات"
+        ordering = ["created_at"]
+        indexes = [models.Index(fields=["notice", "is_hidden", "created_at"], name="notice_comment_idx")]
+
+    def __str__(self):
+        return self.body[:40]
+
+
+@receiver([post_save, post_delete], sender=NoticeLike)
+def _notice_like_changed(sender, instance, **kwargs):
+    Notice.objects.filter(pk=instance.notice_id).update(
+        like_count=NoticeLike.objects.filter(notice_id=instance.notice_id, user__is_active=True).count()
+    )
+
+
+@receiver([post_save, post_delete], sender=NoticeComment)
+def _notice_comment_changed(sender, instance, **kwargs):
+    Notice.objects.filter(pk=instance.notice_id).update(
+        comment_count=NoticeComment.objects.filter(
+            notice_id=instance.notice_id, is_hidden=False, author__is_active=True
+        ).count()
+    )
 
 
 class NoticeImage(models.Model):
@@ -330,6 +457,20 @@ def _delete_image_file(sender, instance, **kwargs):
     delete_file(instance.image)
 
 
+@receiver(post_delete, sender=Shop)
+def _delete_shop_photo(sender, instance, **kwargs):
+    delete_file(instance.photo)
+
+
+@receiver(pre_save, sender=Shop)
+def _delete_replaced_shop_photo(sender, instance, **kwargs):
+    if not instance.pk:
+        return
+    old = Shop.objects.filter(pk=instance.pk).values_list("photo", flat=True).first()
+    if old and old != instance.photo.name:
+        delete_file(Shop(photo=old).photo)
+
+
 @receiver(pre_save, sender=Product)
 def _delete_replaced_product_image(sender, instance, **kwargs):
     """لو صورة المنتج اتغيرت أو اتشالت، نمسح القديمة."""
@@ -350,8 +491,16 @@ RATING_VALIDATORS = [
 RATING_CHOICES = [(i, str(i)) for i in range(5, 0, -1)]
 
 
+class ReviewQuerySet(models.QuerySet):
+    def visible(self):
+        """التقييمات اللي بتظهر وبتتحسب: مش مخفية، وصاحبها حسابه مفعّل."""
+        return self.filter(is_hidden=False, author__is_active=True)
+
+
 class Review(models.Model):
     """تقييم المحل + تعليق. تقييم واحد لكل حساب على كل محل (لو قيّم تاني بيتعدّل)."""
+
+    objects = ReviewQuerySet.as_manager()
 
     shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name="reviews", verbose_name="المحل")
     author = models.ForeignKey(
@@ -403,9 +552,80 @@ def refresh_rating(model, pk, ratings):
 
 @receiver([post_save, post_delete], sender=Review)
 def _review_changed(sender, instance, **kwargs):
-    refresh_rating(Shop, instance.shop_id, Review.objects.filter(shop_id=instance.shop_id, is_hidden=False))
+    refresh_rating(Shop, instance.shop_id, Review.objects.filter(shop_id=instance.shop_id).visible())
 
 
 @receiver([post_save, post_delete], sender=ProductRating)
 def _product_rating_changed(sender, instance, **kwargs):
-    refresh_rating(Product, instance.product_id, ProductRating.objects.filter(product_id=instance.product_id))
+    refresh_rating(
+        Product,
+        instance.product_id,
+        ProductRating.objects.filter(product_id=instance.product_id, author__is_active=True),
+    )
+
+
+class Notification(models.Model):
+    """إشعار لصاحب الإعلان أو صاحب التعليق: إعجاب، تعليق، رد، أو قرار الإدارة."""
+
+    class Kind(models.TextChoices):
+        LIKE = "like", "إعجاب"
+        COMMENT = "comment", "تعليق"
+        REPLY = "reply", "رد"
+        APPROVED = "approved", "اتنشر"
+        REJECTED = "rejected", "اترفض"
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications", verbose_name="لمين"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="+", verbose_name="مين عمل كده",
+    )
+    kind = models.CharField("النوع", max_length=10, choices=Kind.choices)
+    notice = models.ForeignKey(Notice, on_delete=models.CASCADE, related_name="+", verbose_name="الإعلان")
+    comment = models.ForeignKey(
+        NoticeComment, on_delete=models.CASCADE, null=True, blank=True, related_name="+", verbose_name="التعليق"
+    )
+    is_read = models.BooleanField("اتقرا", default=False)
+    created_at = models.DateTimeField("التاريخ", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "إشعار"
+        verbose_name_plural = "الإشعارات"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["recipient", "is_read", "-created_at"], name="notification_inbox_idx")]
+
+    @classmethod
+    def send(cls, recipient, kind, notice, actor=None, comment=None):
+        """ما فيش إشعار لنفسك."""
+        if recipient is None or (actor is not None and actor.pk == recipient.pk):
+            return None
+        return cls.objects.create(recipient=recipient, actor=actor, kind=kind, notice=notice, comment=comment)
+
+    @property
+    def url(self):
+        from django.urls import reverse
+
+        if self.kind == self.Kind.REJECTED:
+            return reverse("notice_create")
+        base = reverse("notice_detail", args=[self.notice_id])
+        return f"{base}#comment-{self.comment_id}" if self.comment_id else base
+
+
+def refresh_activity_counts(user):
+    """بعد تعطيل حساب أو تفعيله: نعيد حساب المتوسطات والعدادات اللي نشاطه داخل فيها."""
+    for shop_id in set(Review.objects.filter(author=user).values_list("shop_id", flat=True)):
+        refresh_rating(Shop, shop_id, Review.objects.filter(shop_id=shop_id).visible())
+    for product_id in set(ProductRating.objects.filter(author=user).values_list("product_id", flat=True)):
+        refresh_rating(
+            Product, product_id, ProductRating.objects.filter(product_id=product_id, author__is_active=True)
+        )
+    notice_ids = set(NoticeLike.objects.filter(user=user).values_list("notice_id", flat=True))
+    notice_ids |= set(NoticeComment.objects.filter(author=user).values_list("notice_id", flat=True))
+    for notice_id in notice_ids:
+        Notice.objects.filter(pk=notice_id).update(
+            like_count=NoticeLike.objects.filter(notice_id=notice_id, user__is_active=True).count(),
+            comment_count=NoticeComment.objects.filter(
+                notice_id=notice_id, is_hidden=False, author__is_active=True
+            ).count(),
+        )

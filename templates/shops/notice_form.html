@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load dallni %}
+{% block title %}أضف إعلان — دلّني{% endblock %}
+
+{% block content %}
+<a class="backlink" href="{% url 'notices' %}">{% include "partials/icons.html" with name="back" %}رجوع للإعلانات</a>
+
+<div class="page-head">
+  <h1 class="page-head__title">أضف إعلان</h1>
+  <p class="page-head__sub">وظيفة، درس، حاجة ضايعة، أو أي خبر يهم أهل البلد. الإعلان بيتراجع قبل ما ينشر.</p>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="card form-card" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+  {% endif %}
+  {% for field in form %}
+    <div class="field{% if field.errors %} field--error{% endif %}">
+      <label class="field__label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="req">*</span>{% endif %}</label>
+      {{ field }}
+      {% if field.help_text %}<p class="field__hint">{{ field.help_text }}</p>{% endif %}
+      {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+    </div>
+  {% endfor %}
+  <div class="form-actions">
+    <button class="btn btn--primary" type="submit">أرسل الإعلان للمراجعة</button>
+    <a class="btn btn--ghost" href="{% url 'notices' %}">إلغاء</a>
+  </div>
+  <p class="field__hint mt-12">الإعلان مش بينشر على طول: بيفضل "قيد المراجعة" لحد ما الإدارة تعتمده.</p>
+</form>
+
+{% if mine %}
+  <section class="section">
+    <div class="section__head"><h2 class="section__title">إعلاناتك اللي لسه ما اتنشرتش</h2></div>
+    <div class="notices">
+      {% for notice in mine %}
+        <article class="notice">
+          <div class="notice__head">
+            <h3 class="notice__title">{{ notice.title }}</h3>
+            {% if notice.rejected_at %}
+              <span class="badge badge--rejected">اترفض</span>
+            {% else %}
+              <span class="badge badge--pending">قيد المراجعة</span>
+            {% endif %}
+          </div>
+          <p class="notice__body">{{ notice.body }}</p>
+          {% include "partials/notice_images.html" %}
+          <p class="notice__meta">أرسلت {{ notice.created_at|ar_datetime }}</p>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

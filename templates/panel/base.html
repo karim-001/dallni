@@ -25,6 +25,10 @@
   </a>
   <a class="chip{% if active_tab == 'reviews' %} chip--active{% endif %}" href="{% url 'panel:reviews' %}"
      {% if active_tab == 'reviews' %}aria-current="page"{% endif %}>التقييمات</a>
+  <a class="chip{% if active_tab == 'users' %} chip--active{% endif %}" href="{% url 'panel:users' %}"
+     {% if active_tab == 'users' %}aria-current="page"{% endif %}>الحسابات</a>
+  <a class="chip{% if active_tab == 'comments' %} chip--active{% endif %}" href="{% url 'panel:comments' %}"
+     {% if active_tab == 'comments' %}aria-current="page"{% endif %}>تعليقات الإعلانات</a>
 </nav>
 
 {% block panel %}{% endblock %}

@@ -2,17 +2,20 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count, Q, prefetch_related_objects
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, prefetch_related_objects
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from core.ratelimit import too_many
 
 from .formatting import WEEKDAY_NAMES, WEEKDAY_ORDER
-from .forms import HoursFormSet, NoticeForm, ProductForm, ProductRatingForm, ReviewForm, ShopForm
-from .models import Notice, NoticeImage, OpeningHours, Product, ProductRating, Review, Shop
+from .forms import HoursFormSet, NoticeCommentForm, NoticeForm, ProductForm, ProductRatingForm, ReviewForm, ShopForm
+from .models import (
+    Notice, NoticeComment, NoticeImage, NoticeLike, Notification, OpeningHours, Product, ProductRating, Review, Shop,
+)
 
 
 def _url_with(request, **overrides):
@@ -39,19 +42,31 @@ def home(request):
     query = (request.GET.get("q") or "").strip()[:100]
     category = (request.GET.get("category") or "").strip()
     open_only = request.GET.get("open") == "1"
+    trade = (request.GET.get("trade") or "").strip()
     now = timezone.localtime()
 
     # الفلترة والترتيب والتقسيم كلهم في قاعدة البيانات، فالصفحة بتجيب 20 محل بس.
-    shops = Shop.objects.with_open_now(now)
+    shops = Shop.objects.public().with_open_now(now)
     if query:
         shops = shops.search(query)
     if category in Shop.Category.values:
         shops = shops.filter(category=category)
     else:
         category = ""
-    if open_only:
-        shops = shops.filter(is_open_now=True)
-    shops = shops.order_by("-is_open_now", "-is_verified", "name")
+    is_craft = category == Shop.Category.CRAFTSMAN
+    # الصنايعية مالهمش مواعيد: فلتر "مفتوح دلوقتي" مش ليهم، وبدله فلتر الحرفة
+    if is_craft:
+        open_only = False
+        if trade in Shop.Trade.values:
+            shops = shops.filter(trade=trade)
+        else:
+            trade = ""
+        shops = shops.order_by("-is_verified", "-rating_avg", "name")
+    else:
+        trade = ""
+        if open_only:
+            shops = shops.filter(is_open_now=True)
+        shops = shops.order_by("-is_open_now", "-is_verified", "name")
 
     page = _page(request, shops)
     page_shops = list(page.object_list)
@@ -59,18 +74,25 @@ def home(request):
     prefetch_related_objects(page_shops, "hours")
     cards = [{"shop": shop, "state": shop.open_state(now)} for shop in page_shops]
 
-    chips = [{"label": "الكل", "value": "", "url": _url_with(request, category="", page=None), "active": category == ""}]
+    chips = [{"label": "الكل", "value": "", "url": _url_with(request, category="", trade=None, page=None), "active": category == ""}]
     for value, label in Shop.Category.choices:
         chips.append(
             {
                 "label": label,
                 "value": value,
-                "url": _url_with(request, category=value, page=None),
+                "url": _url_with(request, category=value, trade=None, open=None if value == Shop.Category.CRAFTSMAN else request.GET.get("open"), page=None),
                 "active": category == value,
             }
         )
+    trade_chips = []
+    if is_craft:
+        trade_chips = [{"label": "كل الحرف", "url": _url_with(request, trade=None, page=None), "active": trade == ""}]
+        trade_chips += [
+            {"label": label, "url": _url_with(request, trade=value, page=None), "active": trade == value}
+            for value, label in Shop.Trade.choices
+        ]
 
-    totals = Shop.objects.aggregate(
+    totals = Shop.objects.public().aggregate(
         shop_count=Count("pk"), verified_count=Count("pk", filter=Q(is_verified=True))
     )
     context = {
@@ -81,6 +103,8 @@ def home(request):
         "query": query,
         "category": category,
         "open_only": open_only,
+        "is_craft": is_craft,
+        "trade_chips": trade_chips,
         "open_toggle_url": _url_with(request, open=None if open_only else "1", page=None),
         **totals,
     }
@@ -91,14 +115,14 @@ REVIEWS_PER_PAGE = 10
 
 
 def shop_detail(request, pk, review_form=None):
-    shop = get_object_or_404(
-        Shop.objects.select_related("owner").prefetch_related("hours", "products"), pk=pk
-    )
     user = request.user
+    # محل صاحبه متعطّل: مخفي عن الناس، والإدارة بس تقدر تشوفه
+    shops = Shop.objects if user.is_staff else Shop.objects.public()
+    shop = get_object_or_404(shops.select_related("owner").prefetch_related("hours", "products"), pk=pk)
     is_owner = user.is_authenticated and shop.owner_id == user.pk
     products = list(shop.products.all())
 
-    visible = Review.objects.filter(shop=shop, is_hidden=False)
+    visible = Review.objects.filter(shop=shop).visible()
     # توزيع النجوم (5 → 1) في استعلام واحد
     counts = visible.aggregate(**{f"s{i}": Count("pk", filter=Q(rating=i)) for i in range(1, 6)})
     distribution = [(i, counts[f"s{i}"]) for i in range(5, 0, -1)]
@@ -112,6 +136,8 @@ def shop_detail(request, pk, review_form=None):
         )
     for product in products:
         product.my_rating = my_product_ratings.get(product.pk)
+    # المنتجات اللي عليها عرض الأول
+    products.sort(key=lambda product: not product.on_sale)
 
     reviews = _page(
         request,
@@ -128,6 +154,7 @@ def shop_detail(request, pk, review_form=None):
         "state": shop.open_state(),
         "hours": hours[start:] + hours[:start],
         "products": products,
+        "offers_count": sum(1 for product in products if product.on_sale),
         "today": today,
         "is_owner": is_owner,
         "distribution": distribution,
@@ -155,7 +182,7 @@ def _rating_guard(request, shop):
 
 @require_POST
 def review_submit(request, pk):
-    shop = get_object_or_404(Shop, pk=pk)
+    shop = get_object_or_404(Shop.objects.public(), pk=pk)
     blocked = _rating_guard(request, shop)
     if blocked:
         return blocked
@@ -182,7 +209,7 @@ def review_delete(request, pk):
 
 @require_POST
 def product_rate(request, pk):
-    product = get_object_or_404(Product.objects.select_related("shop"), pk=pk)
+    product = get_object_or_404(Product.objects.select_related("shop"), pk=pk, shop__owner__is_active=True)
     blocked = _rating_guard(request, product.shop)
     if blocked:
         return blocked
@@ -240,6 +267,20 @@ def _save_hours(shop, formset):
         )
 
 
+def _hours_ok(form, formset):
+    """الصنايعي مالوش مواعيد، فمش بنراجعها."""
+    if form.cleaned_data.get("category") == Shop.Category.CRAFTSMAN:
+        return True
+    return formset.is_valid()
+
+
+def _save_or_clear_hours(shop, formset):
+    if shop.is_craftsman:
+        shop.hours.all().delete()
+    else:
+        _save_hours(shop, formset)
+
+
 @login_required
 def my_shop(request):
     shop = getattr(request.user, "shop", None)
@@ -259,16 +300,19 @@ def shop_create(request):
         return redirect("shop_edit")
 
     if request.method == "POST":
-        form = ShopForm(request.POST)
+        form = ShopForm(request.POST, request.FILES)
         formset = HoursFormSet(request.POST, initial=_hours_initial(Shop()))
         _label_hours(formset)
-        if form.is_valid() and formset.is_valid():
+        if form.is_valid() and _hours_ok(form, formset):
             shop = form.save(commit=False)
             shop.owner = request.user
             shop.save()
-            _save_hours(shop, formset)
+            _save_or_clear_hours(shop, formset)
             request.user.make_owner()
-            messages.success(request, "تم إنشاء صفحة المحل. تقدر تضيف منتجاتك دلوقتي.")
+            if shop.is_craftsman:
+                messages.success(request, "تم إنشاء صفحتك. الناس هتقدر تلاقيك بحرفتك وتتصل بيك.")
+            else:
+                messages.success(request, "تم إنشاء صفحة المحل. تقدر تضيف منتجاتك دلوقتي.")
             return redirect("my_shop")
     else:
         form = ShopForm()
@@ -289,12 +333,12 @@ def shop_edit(request):
         return redirect("shop_create")
 
     if request.method == "POST":
-        form = ShopForm(request.POST, instance=shop)
+        form = ShopForm(request.POST, request.FILES, instance=shop)
         formset = HoursFormSet(request.POST, initial=_hours_initial(shop))
         _label_hours(formset)
-        if form.is_valid() and formset.is_valid():
-            form.save()
-            _save_hours(shop, formset)
+        if form.is_valid() and _hours_ok(form, formset):
+            shop = form.save()
+            _save_or_clear_hours(shop, formset)
             messages.success(request, "تم تحديث بيانات المحل.")
             return redirect("my_shop")
     else:
@@ -314,6 +358,9 @@ def product_create(request):
     shop = getattr(request.user, "shop", None)
     if shop is None:
         return redirect("shop_create")
+    if shop.is_craftsman:
+        messages.info(request, "صفحة الصنايعي من غير منتجات: الناس بتتصل بيك وتتفق على السعر.")
+        return redirect("my_shop")
 
     if request.method == "POST":
         form = ProductForm(request.POST, request.FILES)
@@ -367,15 +414,77 @@ def product_delete(request, pk):
     return render(request, "shops/product_confirm_delete.html", {"product": product, "shop": shop})
 
 
+NOTICE_COMMENTS_PER_PAGE = 20
+NOTICE_PREVIEW_COMMENTS = 2
+
+
+def _public_notices(request):
+    """الإعلانات المنشورة، الأحدث نشرًا الأول، ومعاها "أنا عامل إعجاب؟" للحساب الحالي."""
+    qs = (
+        Notice.objects.filter(is_approved=True, author__is_active=True)
+        .select_related("author")
+        .prefetch_related("images")
+        .order_by(F("approved_at").desc(nulls_last=True), "-created_at")
+    )
+    if request.user.is_authenticated:
+        qs = qs.annotate(
+            liked=Exists(NoticeLike.objects.filter(notice=OuterRef("pk"), user=request.user))
+        )
+    return qs
+
+
+def _safe_next(request, fallback):
+    target = request.POST.get("next", "")
+    if url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return target
+    return fallback
+
+
 def notices(request):
+    """صفحة مشاهدة بس: الإعلانات كبوستات (صاحبها، تاريخ النشر، إعجابات، آخر تعليقين)."""
+    latest = (
+        NoticeComment.objects.filter(is_hidden=False, author__is_active=True, parent__isnull=True)
+        .select_related("author")
+        .order_by("-created_at")
+    )
+    page = _page(
+        request,
+        _public_notices(request).prefetch_related(
+            Prefetch("comments", queryset=latest[:NOTICE_PREVIEW_COMMENTS], to_attr="latest_comments")
+        ),
+    )
+    return render(request, "shops/notices.html", {"approved": page})
+
+
+def notice_detail(request, pk):
+    notice = get_object_or_404(_public_notices(request), pk=pk)
+    visible_replies = NoticeComment.objects.filter(is_hidden=False, author__is_active=True).select_related("author")
+    comments = _page(
+        request,
+        notice.comments.filter(is_hidden=False, author__is_active=True, parent__isnull=True)
+        .select_related("author")
+        .prefetch_related(Prefetch("replies", queryset=visible_replies, to_attr="visible_replies")),
+        per_page=NOTICE_COMMENTS_PER_PAGE,
+        anchor="#comments",
+    )
+    context = {
+        "notice": notice,
+        "comments": comments,
+        "comment_form": NoticeCommentForm(),
+        "login_url": f"{reverse('login')}?next={reverse('notice_detail', args=[notice.pk])}%23comments",
+    }
+    return render(request, "shops/notice_detail.html", context)
+
+
+@login_required
+def notice_create(request):
+    """صفحة "أضف إعلان": الإعلان بيروح للمراجعة، وتحت الفورم إعلاناتي اللي لسه ما اتنشرتش."""
     form = NoticeForm()
     if request.method == "POST":
-        if not request.user.is_authenticated:
-            return redirect(f"{reverse('login')}?next={reverse('notices')}")
         form = NoticeForm(request.POST, request.FILES)
         if too_many(f"notice:{request.user.pk}", limit=5, window=24 * 60 * 60):
             messages.error(request, "بعت إعلانات كتير النهاردة. جرّب تاني بكرة.")
-            return redirect("notices")
+            return redirect("notice_create")
         if form.is_valid():
             notice = form.save(commit=False)
             notice.author = request.user
@@ -384,17 +493,117 @@ def notices(request):
             for image in form.cleaned_data["images"]:
                 NoticeImage.objects.create(notice=notice, image=image)
             messages.success(request, "تم إرسال الإعلان. هينشر بعد مراجعة الإدارة.")
-            return redirect("notices")
+            return redirect("notice_create")
 
-    approved = _page(
+    mine = Notice.objects.filter(author=request.user, is_approved=False).prefetch_related("images")
+    return render(request, "shops/notice_form.html", {"form": form, "mine": mine})
+
+
+def _login_for(request, notice, anchor=""):
+    return redirect(f"{reverse('login')}?next={reverse('notice_detail', args=[notice.pk])}{anchor}")
+
+
+@require_POST
+def notice_like(request, pk):
+    notice = get_object_or_404(Notice, pk=pk, is_approved=True, author__is_active=True)
+    if not request.user.is_authenticated:
+        return _login_for(request, notice)
+    if too_many(f"like:{request.user.pk}", limit=300, window=24 * 60 * 60):
+        messages.error(request, "إعجابات كتير النهاردة. جرّب تاني بكرة.")
+    else:
+        like = NoticeLike.objects.filter(notice=notice, user=request.user).first()
+        if like:
+            like.delete()
+            # شال الإعجاب: الإشعار اللي لسه ما اتقراش يتشال كمان
+            Notification.objects.filter(
+                kind=Notification.Kind.LIKE, notice=notice, actor=request.user, is_read=False
+            ).delete()
+        else:
+            NoticeLike.objects.create(notice=notice, user=request.user)
+            Notification.send(notice.author, Notification.Kind.LIKE, notice, actor=request.user)
+    return redirect(_safe_next(request, reverse("notice_detail", args=[notice.pk])))
+
+
+@require_POST
+def notice_comment(request, pk):
+    notice = get_object_or_404(Notice, pk=pk, is_approved=True, author__is_active=True)
+    if not request.user.is_authenticated:
+        return _login_for(request, notice, "%23comments")
+    detail = reverse("notice_detail", args=[notice.pk])
+    if too_many(f"comment:{request.user.pk}", limit=30, window=24 * 60 * 60):
+        messages.error(request, "علّقت كتير النهاردة. جرّب تاني بكرة.")
+        return redirect(detail + "#comments")
+    form = NoticeCommentForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, form.errors["body"][0])
+        return redirect(detail + "#comments")
+    parent = None
+    parent_id = request.POST.get("parent")
+    if parent_id:
+        parent = NoticeComment.objects.filter(
+            pk=parent_id, notice=notice, is_hidden=False, author__is_active=True
+        ).first()
+        if parent is None:
+            messages.error(request, "التعليق اللي بترد عليه مبقاش موجود.")
+            return redirect(detail + "#comments")
+        parent = parent.parent or parent  # الرد على رد بيتحط تحت نفس التعليق الأساسي
+    comment = form.save(commit=False)
+    comment.notice = notice
+    comment.author = request.user
+    comment.parent = parent
+    comment.save()
+    _notify_comment(comment)
+    return redirect(f"{detail}#comment-{comment.pk}")
+
+
+def _notify_comment(comment):
+    """تعليق جديد: صاحب الإعلان يعرف، ولو رد: صاحب التعليق الأساسي واللي في الخيط يعرفوا."""
+    notice, actor = comment.notice, comment.author
+    told = {actor.pk}
+    if comment.parent_id:
+        thread = [comment.parent.author] + [
+            reply.author
+            for reply in comment.parent.replies.filter(is_hidden=False, author__is_active=True).select_related("author")
+        ]
+        for person in thread:
+            if person.pk not in told:
+                Notification.send(person, Notification.Kind.REPLY, notice, actor=actor, comment=comment)
+                told.add(person.pk)
+    if notice.author_id not in told:
+        Notification.send(notice.author, Notification.Kind.COMMENT, notice, actor=actor, comment=comment)
+
+
+@login_required
+def notifications(request):
+    """إشعاراتي: الجديد بيبان مميّز، وبعد ما الصفحة تتفتح كله بيتعلّم إنه اتقرا."""
+    page = _page(
         request,
-        Notice.objects.filter(is_approved=True).select_related("author").prefetch_related("images"),
+        Notification.objects.filter(recipient=request.user)
+        .exclude(actor__is_active=False)
+        .select_related("actor", "notice", "comment"),
     )
-    # إعلاناتي اللي لسه ما اتنشرتش: قيد المراجعة أو اترفضت
-    mine = (
-        Notice.objects.filter(author=request.user, is_approved=False).prefetch_related("images")
-        if request.user.is_authenticated
-        else Notice.objects.none()
-    )
-    context = {"approved": approved, "mine": mine, "form": form}
-    return render(request, "shops/notices.html", context)
+    unread_ids = [item.pk for item in page.object_list if not item.is_read]
+    response = render(request, "shops/notifications.html", {"page": page, "unread_ids": unread_ids})
+    if unread_ids:
+        Notification.objects.filter(pk__in=unread_ids).update(is_read=True)
+    return response
+
+
+@login_required
+@require_POST
+def notifications_read_all(request):
+    Notification.objects.filter(recipient=request.user, is_read=False).update(is_read=True)
+    messages.success(request, "كل الإشعارات اتعلّمت إنها اتقرت.")
+    return redirect("notifications")
+
+
+@login_required
+@require_POST
+def notice_comment_delete(request, pk):
+    comment = get_object_or_404(NoticeComment, pk=pk)
+    if comment.author_id != request.user.pk and not request.user.is_staff:
+        messages.error(request, "تقدر تمسح تعليقاتك انت بس.")
+    else:
+        comment.delete()
+        messages.success(request, "اتمسح التعليق.")
+    return redirect(reverse("notice_detail", args=[comment.notice_id]) + "#comments")

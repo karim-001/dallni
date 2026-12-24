@@ -1,0 +1,8 @@
+{% extends "errors/base_error.html" %}
+{% block title %}حصلت مشكلة — دلّني{% endblock %}
+{% block error_code %}500{% endblock %}
+{% block error_title %}حصلت مشكلة عندنا{% endblock %}
+{% block error_text %}الغلط من ناحيتنا مش منك. استنى دقيقة وجرّب تاني.{% endblock %}
+{% block error_actions %}
+  <a class="btn btn--primary" href="{% url 'home' %}">الصفحة الرئيسية</a>
+{% endblock %}

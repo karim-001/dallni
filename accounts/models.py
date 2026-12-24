@@ -62,6 +62,8 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     phone = models.CharField("رقم الموبايل", max_length=20, unique=True)
     name = models.CharField("الاسم", max_length=80, blank=True)
+    avatar = models.ImageField("الصورة الشخصية", upload_to="avatars/", blank=True)
+    # الحساب المتعطّل ما يقدرش يدخل، وكل نشاطه (محله، إعلاناته، تعليقاته، تقييماته) بيختفي من الموقع
     is_active = models.BooleanField("مفعّل", default=True)
     # نوع الحساب: مستخدم عادي أو صاحب محل. الإدارة بتتحدد بـ is_staff مش هنا.
     account_type = models.CharField(
@@ -120,3 +122,26 @@ def home_url_for(user):
     if user.is_owner:
         return reverse("my_shop")
     return reverse("home")
+
+
+from django.db.models.signals import post_delete, pre_save  # noqa: E402
+from django.dispatch import receiver  # noqa: E402
+
+
+@receiver(post_delete, sender=User)
+def _delete_avatar(sender, instance, **kwargs):
+    from core.images import delete_file
+
+    delete_file(instance.avatar)
+
+
+@receiver(pre_save, sender=User)
+def _delete_replaced_avatar(sender, instance, **kwargs):
+    """لو الصورة الشخصية اتغيرت أو اتشالت، نمسح القديمة."""
+    if not instance.pk:
+        return
+    old = User.objects.filter(pk=instance.pk).values_list("avatar", flat=True).first()
+    if old and old != instance.avatar.name:
+        from core.images import delete_file
+
+        delete_file(old)

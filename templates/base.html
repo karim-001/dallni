@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0B2540">
+  <meta name="theme-color" content="#F5F6F7">
   <meta name="description" content="دلّني — دليل محلات وخدمات بلدك: صيدليات، مطاعم، سوبر ماركت، مخابز، كافيهات وصنايعية، بمواعيدهم وأرقامهم.">
   <title>{% block title %}دلّني — دليل محلات بلدك{% endblock %}</title>
   <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
@@ -21,17 +21,51 @@
       </a>
       <nav class="topbar__nav" aria-label="التنقل الرئيسي">
         <a class="navlink navlink--home{% if request.resolver_match.url_name == 'home' %} navlink--active{% endif %}" href="{% url 'home' %}">الرئيسية</a>
-        <a class="navlink{% if request.resolver_match.url_name == 'notices' %} navlink--active{% endif %}" href="{% url 'notices' %}">الإعلانات</a>
+        <a class="navlink{% if request.resolver_match.url_name == 'notices' or request.resolver_match.url_name == 'notice_detail' %} navlink--active{% endif %}" href="{% url 'notices' %}">الإعلانات</a>
+        <a class="navlink navlink--add{% if request.resolver_match.url_name == 'notice_create' %} navlink--active{% endif %}" href="{% url 'notice_create' %}">{% include "partials/icons.html" with name="plus" %}<span>أضف إعلان</span></a>
         {% if user.is_authenticated %}
-          {% if user.is_staff %}
-            <a class="navlink{% if request.resolver_match.app_name == 'panel' %} navlink--active{% endif %}" href="{% url 'panel:index' %}">الإدارة</a>
-          {% elif user.is_owner %}
-            <a class="navlink{% if request.resolver_match.url_name == 'my_shop' %} navlink--active{% endif %}" href="{% url 'my_shop' %}">متجري</a>
-          {% endif %}
-          <form method="post" action="{% url 'logout' %}">
-            {% csrf_token %}
-            <button class="navlink" type="submit">خروج</button>
-          </form>
+          <a class="navlink navlink--bell{% if request.resolver_match.url_name == 'notifications' %} navlink--active{% endif %}" href="{% url 'notifications' %}"
+             aria-label="الإشعارات{% if unread_notifications %}: {{ unread_notifications }} جديد{% endif %}">
+            {% include "partials/icons.html" with name="bell" %}
+            {% if unread_notifications %}<span class="bell-count" aria-hidden="true">{% if unread_notifications > 9 %}+9{% else %}{{ unread_notifications }}{% endif %}</span>{% endif %}
+          </a>
+          {# قايمة الحساب: الصورة والاسم، وتحتها كل الصفحات المهمة. شغالة من غير JS، وmenu.js بيقفلها بالضغط برّه أو Esc #}
+          <details class="usermenu" data-menu>
+            <summary class="usermenu__toggle" aria-label="قايمة حسابك">
+              {% include "partials/avatar.html" with person=user size="sm" %}
+              <span class="usermenu__name">{{ user.public_name }}</span>
+              {% include "partials/icons.html" with name="chevron" %}
+            </summary>
+            <div class="usermenu__panel">
+              <a class="usermenu__who" href="{% url 'profile' %}">
+                {% include "partials/avatar.html" with person=user %}
+                <span>
+                  <span class="usermenu__who-name">{{ user.public_name }}</span>
+                  <span class="usermenu__who-sub">{% if user.is_staff %}مسؤول الموقع{% else %}{{ user.get_account_type_display }}{% endif %} · شوف حسابك</span>
+                </span>
+              </a>
+              <nav class="usermenu__links" aria-label="صفحات حسابك">
+                {% if user.is_staff %}
+                  <a href="{% url 'panel:index' %}">{% include "partials/icons.html" with name="shield" %}لوحة الإدارة</a>
+                  <a href="{% url 'panel:users' %}">{% include "partials/icons.html" with name="user" %}الحسابات</a>
+                {% endif %}
+                {% if user.is_owner %}
+                  <a href="{% url 'my_shop' %}">{% include "partials/icons.html" with name="store" %}متجري</a>
+                {% endif %}
+                <a href="{% url 'profile' %}">{% include "partials/icons.html" with name="user" %}حسابي (الصورة وكلمة السر)</a>
+                <a href="{% url 'notifications' %}">{% include "partials/icons.html" with name="bell" %}الإشعارات{% if unread_notifications %}<span class="usermenu__count">{{ unread_notifications }}</span>{% endif %}</a>
+                <a href="{% url 'notice_create' %}">{% include "partials/icons.html" with name="megaphone" %}إعلاناتي وأضف إعلان</a>
+                <a href="{% url 'notices' %}">{% include "partials/icons.html" with name="comment" %}لوحة الإعلانات</a>
+                {% if not user.is_owner and not user.is_staff %}
+                  <a href="{% url 'shop_create' %}">{% include "partials/icons.html" with name="store" %}افتح صفحة لمحلك</a>
+                {% endif %}
+              </nav>
+              <form method="post" action="{% url 'logout' %}" class="usermenu__logout">
+                {% csrf_token %}
+                <button type="submit">{% include "partials/icons.html" with name="logout" %}خروج</button>
+              </form>
+            </div>
+          </details>
         {% else %}
           <a class="navlink" href="{% url 'login' %}">دخول</a>
           <a class="btn btn--accent btn--sm" href="{% url 'signup' %}?type=owner">سجّل متجرك</a>
@@ -66,5 +100,6 @@
     </div>
   </footer>
   <script src="{% static 'js/upload.js' %}" defer></script>
+  <script src="{% static 'js/menu.js' %}" defer></script>
 </body>
 </html>

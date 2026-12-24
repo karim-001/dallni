@@ -1,0 +1,50 @@
+{% extends "panel/base.html" %}
+{% load dallni %}
+{% block panel_title %}تعليقات الإعلانات{% endblock %}
+{% block heading %}تعليقات الإعلانات{% endblock %}
+
+{% block panel %}
+<p class="muted mt-12">التعليقات بتنشر على طول من الحسابات المسجلة. لو فيه تعليق فيه شتيمة أو كلام مش مناسب، اخفيه من هنا.</p>
+
+<div class="browse-head">
+  <nav class="segmented" aria-label="فلترة التعليقات">
+    {% for key, label in filters %}
+      <a class="segmented__item{% if key == status %} segmented__item--active{% endif %}" href="?status={{ key }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <span class="result-count">{{ page.paginator.count|count_ar:"تعليق,تعليقين,تعليقات" }}</span>
+</div>
+
+{% if page.object_list %}
+  <ul class="card review-list review-list--panel">
+    {% for comment in page.object_list %}
+      <li class="review-row">
+        <div class="review-row__main">
+          <div class="review-row__title">
+            <a href="{% url 'notice_detail' comment.notice_id %}#comment-{{ comment.pk }}" target="_blank" rel="noopener">{{ comment.notice.title }}</a>
+            {% if comment.is_hidden %}<span class="badge badge--rejected">مخفي</span>{% endif %}
+          </div>
+          <p class="review__text">{{ comment.body }}</p>
+          <p class="review-row__meta">
+            {{ comment.author.display_name }} ·
+            <a class="phone-number" href="tel:{{ comment.author.phone }}">{{ comment.author.phone }}</a> ·
+            {{ comment.created_at|ar_datetime }}
+          </p>
+        </div>
+        <form method="post" action="{% url 'panel:comment_hide' comment.pk %}" class="review-row__actions">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          {% if comment.is_hidden %}
+            <button class="btn btn--ghost btn--sm" name="hide" value="0" type="submit">رجّعه ظاهر</button>
+          {% else %}
+            <button class="btn btn--danger btn--sm" name="hide" value="1" type="submit">اخفي</button>
+          {% endif %}
+        </form>
+      </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pager.html" %}
+{% else %}
+  <p class="card card--pad muted mt-12">مفيش تعليقات هنا.</p>
+{% endif %}
+{% endblock %}

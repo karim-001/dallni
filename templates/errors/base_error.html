@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% comment %}قالب مشترك لصفحات الأخطاء. 500 بيتعرض من غير context، فمفيش هنا حاجة بتحتاج request أو داتا.{% endcomment %}
+{% block content %}
+<section class="error-page" aria-labelledby="error-title">
+  <span class="error-page__icon">{% block error_icon %}{% include "partials/icons.html" with name="info" %}{% endblock %}</span>
+  <p class="error-page__code">{% block error_code %}{% endblock %}</p>
+  <h1 class="error-page__title" id="error-title">{% block error_title %}{% endblock %}</h1>
+  <p class="error-page__text">{% block error_text %}{% endblock %}</p>
+  <div class="error-page__actions">
+    {% block error_actions %}
+      <a class="btn btn--primary" href="{% url 'home' %}">{% include "partials/icons.html" with name="search" %}دوّر على محل</a>
+      <a class="btn btn--ghost" href="{% url 'notices' %}">لوحة الإعلانات</a>
+    {% endblock %}
+  </div>
+</section>
+{% endblock %}

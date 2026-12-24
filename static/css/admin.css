@@ -4,57 +4,57 @@ html[data-theme="dark"],
 html[data-theme="auto"],
 :root {
   --primary: #10B981;
-  --secondary: #0B2540;
-  --accent: #E6F6EF;
+  --secondary: #047857;
+  --accent: #ECF7F2;
   --primary-fg: #FFFFFF;
 
-  --body-fg: #0F172A;
+  --body-fg: #171C1F;
   --body-bg: #FFFFFF;
-  --body-quiet-color: #64748B;
-  --body-medium-color: #334155;
-  --body-loud-color: #0F172A;
+  --body-quiet-color: #687075;
+  --body-medium-color: #4B5459;
+  --body-loud-color: #171C1F;
 
-  --header-color: #FFFFFF;
-  --header-branding-color: #FFFFFF;
-  --header-bg: #0B2540;
-  --header-link-color: #FFFFFF;
+  --header-color: #171C1F;
+  --header-branding-color: #171C1F;
+  --header-bg: #FFFFFF;
+  --header-link-color: #4B5459;
 
   --breadcrumbs-fg: #64748B;
   --breadcrumbs-link-fg: #047857;
-  --breadcrumbs-bg: #F6F8FA;
+  --breadcrumbs-bg: #F5F6F7;
 
   --link-fg: #047857;
-  --link-hover-color: #0F172A;
+  --link-hover-color: #065F46;
   --link-selected-fg: #047857;
 
-  --hairline-color: #E7ECF1;
-  --border-color: #D5DCE4;
+  --hairline-color: rgba(23, 28, 31, 0.09);
+  --border-color: rgba(23, 28, 31, 0.16);
   --error-fg: #B42318;
 
-  --message-success-bg: #E6F6EF;
+  --message-success-bg: #ECF7F2;
   --message-warning-bg: #FEF3C7;
   --message-error-bg: #FEE4E2;
   --message-info-bg: #E0F2FE;
 
-  --darkened-bg: #F6F8FA;
-  --selected-bg: #EEF2F6;
-  --selected-row: #ECFBF5;
+  --darkened-bg: #F5F6F7;
+  --selected-bg: #F1F3F4;
+  --selected-row: #ECF7F2;
 
   --button-fg: #FFFFFF;
-  --button-bg: #0B2540;
-  --button-hover-bg: #143A61;
-  --default-button-bg: #0B2540;
-  --default-button-hover-bg: #143A61;
+  --button-bg: #047857;
+  --button-hover-bg: #065F46;
+  --default-button-bg: #047857;
+  --default-button-hover-bg: #065F46;
   --close-button-bg: #64748B;
   --close-button-hover-bg: #334155;
   --delete-button-bg: #B42318;
   --delete-button-hover-bg: #912018;
 
-  --object-tools-fg: #0F172A;
-  --object-tools-bg: #F1F5F9;
-  --object-tools-hover-bg: #E2E8F0;
+  --object-tools-fg: #171C1F;
+  --object-tools-bg: #F1F3F4;
+  --object-tools-hover-bg: #E3E6E8;
 
-  --font-family-primary: "Cairo", system-ui, sans-serif;
+  --font-family-primary: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
   color-scheme: light;
 }
 
@@ -64,16 +64,16 @@ html[data-theme="auto"],
 body { font-size: 15px; letter-spacing: 0; }
 h1, h2, h3, h4, h5 { letter-spacing: 0; }
 
-/* الهيدر: كحلي زي الموقع */
+/* الهيدر: أبيض بخط رفيع تحته، زي الموقع */
 #header {
   min-height: 64px;
   padding: 8px 24px;
-  border-bottom: 0;
+  border-bottom: 1px solid var(--hairline-color);
   background: var(--header-bg);
   color: var(--header-color);
 }
-#site-name { margin: 0; font-size: 20px; font-weight: 700; }
-.dallni-brand { display: inline-flex; align-items: center; gap: 8px; color: #FFFFFF !important; }
+#site-name { margin: 0; font-size: 20px; font-weight: 600; }
+.dallni-brand { display: inline-flex; align-items: center; gap: 8px; color: #171C1F !important; }
 .dallni-brand__mark {
   display: inline-grid;
   place-items: center;
@@ -81,13 +81,13 @@ h1, h2, h3, h4, h5 { letter-spacing: 0; }
   height: 32px;
   border-radius: 10px;
   background: var(--primary);
-  color: #0B2540;
+  color: #FFFFFF;
 }
 .dallni-brand__mark svg { width: 18px; height: 18px; }
-.dallni-brand__sub { font-size: 13px; font-weight: 400; color: rgba(255, 255, 255, 0.72); }
-#user-tools { font-size: 14px; letter-spacing: 0; text-transform: none; color: rgba(255, 255, 255, 0.72); }
-#user-tools a, #logout-form button { border-bottom: 0; color: rgba(255, 255, 255, 0.86); }
-#user-tools a:hover, #logout-form button:hover { color: #FFFFFF; text-decoration: none; }
+.dallni-brand__sub { font-size: 13px; font-weight: 400; color: #687075; }
+#user-tools { font-size: 14px; letter-spacing: 0; text-transform: none; color: #687075; }
+#user-tools a, #logout-form button { border-bottom: 0; color: #4B5459; }
+#user-tools a:hover, #logout-form button:hover { color: #047857; text-decoration: none; }
 
 div.breadcrumbs { padding: 12px 24px; border-bottom: 1px solid var(--hairline-color); font-size: 14px; }
 div.breadcrumbs a { color: var(--link-fg); }

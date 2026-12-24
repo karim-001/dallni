@@ -1,6 +1,10 @@
 from django import forms
+from django.contrib.auth.forms import PasswordChangeForm
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import UploadedFile
 from django.contrib.auth.forms import AuthenticationForm
 
+from core.images import process_image
 from core.ratelimit import client_ip, too_many
 
 from .models import User, is_valid_egypt_phone, normalize_phone
@@ -93,4 +97,56 @@ class PhoneLoginForm(AuthenticationForm):
             raise forms.ValidationError(
                 "محاولات دخول كتير. استنى ربع ساعة وجرّب تاني.", code="rate_limited"
             )
+        # الحساب المتعطّل: نقول السبب بس لو كلمة السر صح (عشان محدش يعرف مين متعطّل)
+        user = User.objects.filter(phone=phone).first()
+        if user and not user.is_active and user.check_password(self.cleaned_data.get("password") or ""):
+            raise forms.ValidationError("الحساب ده متعطّل من الإدارة. لو شايف إن ده غلط كلّمنا.", code="inactive")
         return super().clean()
+
+
+class ProfileForm(forms.ModelForm):
+    remove_avatar = forms.BooleanField(label="شيل الصورة", required=False)
+
+    class Meta:
+        model = User
+        fields = ["name", "avatar"]
+        labels = {"name": "الاسم اللي بيظهر للناس"}
+        help_texts = {"avatar": "صورة واضحة لوشّك. بنصغّرها تلقائيًا."}
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "مثال: أحمد محمود", "autocomplete": "name"}),
+            "avatar": forms.ClearableFileInput(attrs={"accept": "image/*"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["avatar"].widget = forms.FileInput(attrs={"accept": "image/*"})
+        if not self.instance.avatar:
+            del self.fields["remove_avatar"]
+
+    def clean_name(self):
+        return (self.cleaned_data.get("name") or "").strip()
+
+    def clean_avatar(self):
+        avatar = self.cleaned_data.get("avatar")
+        if isinstance(avatar, UploadedFile):
+            return process_image(avatar)
+        return avatar
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("remove_avatar") and not isinstance(cleaned.get("avatar"), ContentFile):
+            cleaned["avatar"] = False
+        return cleaned
+
+
+class ArabicPasswordChangeForm(PasswordChangeForm):
+    """تغيير كلمة السر بنفس قواعد التسجيل."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["old_password"].label = "كلمة السر الحالية"
+        self.fields["new_password1"].label = "كلمة السر الجديدة"
+        self.fields["new_password2"].label = "اكتب كلمة السر الجديدة تاني"
+        self.fields["new_password1"].help_text = "8 حروف أو أرقام على الأقل، ومتكونش سهلة."
+        for name in ("old_password", "new_password1", "new_password2"):
+            self.fields[name].widget.attrs.pop("autofocus", None)

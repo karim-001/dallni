@@ -1,0 +1,37 @@
+{% extends "panel/base.html" %}
+{% load dallni %}
+{% block panel_title %}حذف حساب{% endblock %}
+{% block heading %}حذف حساب نهائيًا{% endblock %}
+
+{% block panel %}
+<div class="card card--pad danger-card mt-12">
+  <div class="user-row">
+    {% include "partials/avatar.html" with person=target size="lg" %}
+    <div>
+      <p class="strong">{{ target.display_name }}</p>
+      <p class="muted"><bdi dir="ltr">{{ target.phone }}</bdi> · {{ target.get_account_type_display }}</p>
+    </div>
+  </div>
+
+  <p class="mt-12"><strong>الحذف نهائي ومفيش رجوع فيه.</strong> هيتمسح مع الحساب:</p>
+  <ul class="bullet-list">
+    {% if shop %}<li>محل «{{ shop.name }}» و{{ counts.products|count_ar:"منتج,منتجين,منتجات" }} وصورهم</li>{% endif %}
+    <li>{{ counts.notices|count_ar:"إعلان,إعلانين,إعلانات" }}</li>
+    <li>{{ counts.comments|count_ar:"تعليق,تعليقين,تعليقات" }} على الإعلانات</li>
+    <li>{{ counts.reviews|count_ar:"تقييم,تقييمين,تقييمات" }} للمحلات، وتقييمات المنتجات والإعجابات</li>
+  </ul>
+  <p class="muted mt-12">لو عايز توقفه بس وتقدر ترجّعه بعدين، استخدم «عطّل» بدل الحذف.</p>
+
+  <form method="post" class="mt-12" novalidate>
+    {% csrf_token %}
+    <div class="field">
+      <label class="field__label" for="confirm-phone">للتأكيد، اكتب رقم موبايل الحساب: <bdi dir="ltr">{{ target.phone }}</bdi></label>
+      <input id="confirm-phone" name="confirm_phone" inputmode="tel" autocomplete="off" required>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn--danger" type="submit">احذف الحساب نهائيًا</button>
+      <a class="btn btn--ghost" href="{% url 'panel:users' %}">رجوع</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

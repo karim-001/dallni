@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ notice.title }} — لوحة الإعلانات — دلّني{% endblock %}
+
+{% block content %}
+<a class="backlink" href="{% url 'notices' %}">{% include "partials/icons.html" with name="back" %}رجوع للإعلانات</a>
+
+<div class="feed feed--single">
+  {% include "partials/notice_post.html" with full=True %}
+
+  <section class="card block" id="comments" aria-labelledby="comments-title">
+    <div class="block__head">
+      <h2 class="block__title" id="comments-title">التعليقات</h2>
+      {% if notice.comment_count %}<span class="block__meta">{{ notice.comment_count }}</span>{% endif %}
+    </div>
+
+    {% if comments.object_list %}
+      <ul class="comment-list">
+        {% for comment in comments.object_list %}
+          {% include "partials/notice_comment.html" with can_reply=True %}
+        {% endfor %}
+      </ul>
+      {% include "partials/pager.html" with page=comments %}
+    {% else %}
+      <p class="muted block__empty">لسه محدش علّق. ابدأ انت.</p>
+    {% endif %}
+
+    {% if user.is_authenticated %}
+      <form class="composer comment-form" id="comment-form" method="post" action="{% url 'notice_comment' notice.pk %}" novalidate>
+        {% csrf_token %}
+        {% include "partials/avatar.html" with person=user size="sm" %}
+        <label class="sr-only" for="comment-body">{{ comment_form.body.label }}</label>
+        <textarea class="composer__input" id="comment-body" name="body" rows="1" maxlength="500" required placeholder="اكتب تعليقك…"></textarea>
+        <button class="composer__send" type="submit" aria-label="ابعت التعليق">{% include "partials/icons.html" with name="send" %}</button>
+      </form>
+    {% else %}
+      <div class="review-compose__login" id="comment-form">
+        <p><strong>التعليقات للحسابات المسجلة بس.</strong> ادخل عشان تعلّق.</p>
+        <a class="btn btn--ghost btn--sm" href="{{ login_url }}">ادخل عشان تعلّق</a>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

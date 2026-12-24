@@ -26,21 +26,33 @@
 </section>
 
 <div class="browse-head">
-  <h2 class="section__title">{% if query %}نتايج "<bdi>{{ query }}</bdi>"{% else %}المحلات{% endif %}</h2>
+  <h2 class="section__title">{% if query %}نتايج "<bdi>{{ query }}</bdi>"{% elif is_craft %}الصنايعية{% else %}المحلات{% endif %}</h2>
   <span class="result-count">{{ result_count|count_ar:"نتيجة,نتيجتين,نتايج" }}</span>
 </div>
 
 <nav class="filterbar" aria-label="فلترة المحلات">
+  {% if not is_craft %}
   <a class="chip chip--open{% if open_only %} chip--active{% endif %}" href="{{ open_toggle_url }}"
      aria-pressed="{{ open_only|yesno:'true,false' }}">
     <span class="chip__dot"></span>مفتوح دلوقتي
   </a>
   <span class="filterbar__sep" aria-hidden="true"></span>
+  {% endif %}
   {% for chip in chips %}
     <a class="chip{% if chip.active %} chip--active{% endif %}" href="{{ chip.url }}"
        {% if chip.active %}aria-current="true"{% endif %}>{% if chip.value %}{% with icon="cat-"|add:chip.value %}{% include "partials/icons.html" with name=icon %}{% endwith %}{% endif %}{{ chip.label }}</a>
   {% endfor %}
 </nav>
+
+{% if trade_chips %}
+  {# دليل الصنايعية: فلتر بالحرفة #}
+  <nav class="filterbar filterbar--sub" aria-label="فلترة الصنايعية بالحرفة">
+    {% for chip in trade_chips %}
+      <a class="chip chip--sub{% if chip.active %} chip--active{% endif %}" href="{{ chip.url }}"
+         {% if chip.active %}aria-current="true"{% endif %}>{{ chip.label }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
 
 {% if cards %}
   <ul class="shop-list">

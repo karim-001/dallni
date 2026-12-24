@@ -47,7 +47,7 @@ class PanelTests(TestCase):
         self.assertIsNotNone(notice.rejected_at)
         # صاحب الإعلان بيشوفه "اترفض"
         self.client.force_login(self.author)
-        self.assertIn("اترفض", self.client.get(reverse("notices")).content.decode())
+        self.assertIn("اترفض", self.client.get(reverse("notice_create")).content.decode())
         self.client.force_login(self.admin)
         self.client.post(reverse("panel:notice_approve", args=[notice.pk]))
         notice.refresh_from_db()

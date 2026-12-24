@@ -8,15 +8,25 @@ from core.images import process_image
 
 from accounts.models import is_valid_egypt_phone, normalize_phone
 
-from .models import RATING_CHOICES, ProductRating, Review, Notice, Product, Shop
+from .models import RATING_CHOICES, ProductRating, Review, Notice, NoticeComment, Product, Shop
 
 
 class ShopForm(forms.ModelForm):
+    """بيانات المحل أو الصنايعي. الصنايعي: حرفة بدل المنتجات، والعنوان اختياري."""
+
+    remove_photo = forms.BooleanField(label="شيل الصورة الحالية", required=False)
+
     class Meta:
         model = Shop
-        fields = ["name", "category", "phone", "whatsapp", "address", "description"]
+        fields = ["category", "trade", "name", "photo", "phone", "whatsapp", "address", "description"]
+        labels = {"name": "الاسم", "category": "النوع"}
+        help_texts = {
+            "photo": "لوجو المحل، أو صورتك لو صنايعي. بنصغّرها تلقائيًا.",
+            "trade": "اختار حرفتك بالظبط، عشان الناس تلاقيك لما تدوّر عليها.",
+        }
         widgets = {
-            "name": forms.TextInput(attrs={"placeholder": "مثال: صيدلية النور"}),
+            "photo": forms.FileInput(attrs={"accept": "image/*"}),
+            "name": forms.TextInput(attrs={"placeholder": "مثال: صيدلية النور، أو اسمك لو صنايعي"}),
             "phone": forms.TextInput(attrs={"inputmode": "tel", "placeholder": "01012345678"}),
             "whatsapp": forms.TextInput(attrs={"inputmode": "tel", "placeholder": "لو زي التليفون سيبها فاضية"}),
             "address": forms.TextInput(attrs={"placeholder": "مثال: شارع الجمهورية، أمام مسجد النور"}),
@@ -24,6 +34,31 @@ class ShopForm(forms.ModelForm):
                 attrs={"rows": 3, "placeholder": "اكتب سطرين عن المحل: بتقدم إيه ومميز في إيه."}
             ),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["trade"].choices = [("", "اختار الحرفة")] + list(Shop.Trade.choices)
+        if not self.instance.photo:
+            del self.fields["remove_photo"]
+
+    def clean_photo(self):
+        photo = self.cleaned_data.get("photo")
+        if isinstance(photo, UploadedFile):
+            return process_image(photo)
+        return photo
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("category") == Shop.Category.CRAFTSMAN:
+            if not cleaned.get("trade"):
+                self.add_error("trade", "اختار حرفتك.")
+        else:
+            cleaned["trade"] = ""
+            if not (cleaned.get("address") or "").strip():
+                self.add_error("address", "اكتب عنوان المحل.")
+        if cleaned.get("remove_photo") and not isinstance(cleaned.get("photo"), ContentFile):
+            cleaned["photo"] = False
+        return cleaned
 
     def clean_phone(self):
         phone = normalize_phone(self.cleaned_data.get("phone"))
@@ -77,12 +112,16 @@ class ProductForm(forms.ModelForm):
 
     class Meta:
         model = Product
-        fields = ["name", "price", "note", "image"]
-        help_texts = {"image": "صورة واضحة للمنتج. بنصغّرها تلقائيًا."}
+        fields = ["name", "price", "sale_price", "note", "image"]
+        help_texts = {
+            "image": "صورة واضحة للمنتج. بنصغّرها تلقائيًا.",
+            "sale_price": "عامل عرض؟ اكتب السعر بعد الخصم، والموقع هيحسب النسبة ويكتبها على المنتج. سيبه فاضي لو مفيش عرض.",
+        }
         widgets = {
             "image": forms.FileInput(attrs={"accept": "image/*"}),
             "name": forms.TextInput(attrs={"placeholder": "مثال: بنادول 500 مجم"}),
             "price": forms.NumberInput(attrs={"step": "0.25", "min": "0", "inputmode": "decimal"}),
+            "sale_price": forms.NumberInput(attrs={"step": "0.25", "min": "0", "inputmode": "decimal", "placeholder": "مثال: 30"}),
             "note": forms.TextInput(attrs={"placeholder": "مثال: العلبة 20 قرص"}),
         }
 
@@ -100,6 +139,9 @@ class ProductForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        price, sale = cleaned.get("price"), cleaned.get("sale_price")
+        if price is not None and sale is not None and sale >= price:
+            self.add_error("sale_price", "سعر العرض لازم يكون أقل من السعر الأصلي.")
         # "شيل الصورة" من غير ما يرفع صورة جديدة
         if cleaned.get("remove_image") and not isinstance(cleaned.get("image"), ContentFile):
             cleaned["image"] = False
@@ -148,6 +190,22 @@ class NoticeForm(forms.ModelForm):
         if len(files) > settings.MAX_NOTICE_IMAGES:
             raise forms.ValidationError(f"أقصى عدد {settings.MAX_NOTICE_IMAGES} صور للإعلان.")
         return [process_image(f) for f in files]
+
+
+class NoticeCommentForm(forms.ModelForm):
+    class Meta:
+        model = NoticeComment
+        fields = ["body"]
+        labels = {"body": "تعليقك"}
+        widgets = {
+            "body": forms.Textarea(attrs={"rows": 2, "maxlength": 500, "placeholder": "اكتب تعليقك…"}),
+        }
+
+    def clean_body(self):
+        body = (self.cleaned_data.get("body") or "").strip()
+        if not body:
+            raise forms.ValidationError("اكتب التعليق الأول.")
+        return body
 
 
 class ReviewForm(forms.ModelForm):

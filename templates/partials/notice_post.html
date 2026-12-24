@@ -1,0 +1,54 @@
+{% load dallni %}
+{# الإعلان كبوست. محتاج `notice`، و `full` في صفحة الإعلان (العنوان h1 ومن غير معاينة تعليقات). #}
+<article class="card post" id="notice-{{ notice.pk }}">
+  <header class="post__head">
+    {% include "partials/avatar.html" with person=notice.author %}
+    <div class="post__who">
+      <p class="post__author">{{ notice.author.public_name }}</p>
+      <p class="post__date"><time datetime="{{ notice.published_at|date:'c' }}">نُشر {{ notice.published_at|ar_datetime }}</time></p>
+    </div>
+  </header>
+
+  {% if full %}
+    <h1 class="post__title post__title--lg">{{ notice.title }}</h1>
+  {% else %}
+    <h2 class="post__title"><a href="{% url 'notice_detail' notice.pk %}">{{ notice.title }}</a></h2>
+  {% endif %}
+  <p class="post__body">{{ notice.body }}</p>
+  {% include "partials/notice_images.html" %}
+
+  {% if notice.like_count or notice.comment_count %}
+    <div class="post__stats">
+      {% if notice.like_count %}
+        <span class="post__stat">{% include "partials/icons.html" with name="like" %}{{ notice.like_count|count_ar:"إعجاب,إعجابين,إعجابات" }}</span>
+      {% endif %}
+      {% if notice.comment_count %}
+        <a class="post__stat" href="{% url 'notice_detail' notice.pk %}#comments">{{ notice.comment_count|count_ar:"تعليق,تعليقين,تعليقات" }}</a>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <div class="post__actions">
+    <form method="post" action="{% url 'notice_like' notice.pk %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.path }}{% if not full %}#notice-{{ notice.pk }}{% endif %}">
+      <button class="post__action{% if notice.liked %} post__action--on{% endif %}" type="submit" aria-pressed="{% if notice.liked %}true{% else %}false{% endif %}">
+        {% include "partials/icons.html" with name="like" %}أعجبني
+      </button>
+    </form>
+    <a class="post__action" href="{% if full %}#comment-form{% else %}{% url 'notice_detail' notice.pk %}#comments{% endif %}">
+      {% include "partials/icons.html" with name="comment" %}علّق
+    </a>
+  </div>
+
+  {% if not full and notice.latest_comments %}
+    <ul class="comment-list comment-list--preview">
+      {% for comment in notice.latest_comments %}
+        {% include "partials/notice_comment.html" %}
+      {% endfor %}
+    </ul>
+    {% if notice.comment_count > notice.latest_comments|length %}
+      <a class="post__more" href="{% url 'notice_detail' notice.pk %}#comments">شوف كل التعليقات ({{ notice.comment_count }})</a>
+    {% endif %}
+  {% endif %}
+</article>

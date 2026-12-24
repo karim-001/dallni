@@ -19,7 +19,7 @@ The owner of the project (the person this is built for) lives in a small town in
 1. **Mobile-first web, not an app.** No React Native, no Flutter, no PWA requirement.
 2. **Django (latest, 6.1.x) + PostgreSQL on Supabase.** One project, small focused apps, server-rendered templates. No SPA, no API layer yet. SQLite is only the local fallback when `DATABASE_URL` is unset, and the test database.
 3. **Plain CSS only.** No Tailwind, no Bootstrap, no CSS framework. All styling lives in `static/css/style.css` using CSS custom properties.
-4. **Identity: navy + emerald** (decided 2026-12-24, replaced the all-green look). Navy `--navy #0B2540` is the base: header, home hero, footer, primary buttons, active chips, Django admin header. Emerald is for action and state: `--primary #10B981` (logo tile, open dot, green buttons on navy with navy text via `btn--accent`), `--primary-btn #047857` (call buttons, active "مفتوح دلوقتي" chip). Blue `--secondary #2563EB` only for the verified badge and focus rings. Page background `--page #F4F6FA`, cards white, text `#0B1B2E`. Font **Cairo** for Arabic, Latin and digits (decided 2026-12-18): one variable woff2 per subset (arabic, latin, latin-ext), weights 200–1000, self-hosted in `static/fonts/`.
+4. **Identity: IDH-style neutral + Dallni emerald** (decided 2026-12-24, replaced navy + emerald at the owner's request; modelled on the IDH console look with its red accent swapped for emerald). Graphite neutrals: text `#171C1F`, `--text-2 #4B5459`, `--muted #687075`, page `--page #F5F6F7`, white cards/header/footer with hairline borders (`--line rgba(23,28,31,.09)`, `--line-strong .16`), radius 16 for cards, 8 for buttons/inputs/navlinks, soft shadows (`--shadow-md 0 8px 24px rgba(0,0,0,.06)`). One accent: `--accent #10B981` (logo tile, open dot, badges), `--accent-ink #047857` (primary buttons with white text 5.5:1, active chips/nav, links, focus ring), `--accent-hover #065F46`, `--accent-soft #ECF7F2` (active nav, today's hours, new notifications). Icon tiles are neutral `--surface-2` with `--text-2` icons. Blue `--secondary #2563EB` only for the verified badge. Red `--danger #B42332` only for errors and the discount badge. Font **IBM Plex Sans Arabic** 400/500/600 (arabic, latin, latin-ext woff2 per weight) self-hosted in `static/fonts/`; Cairo was removed.
 5. **Owners maintain their own data.** The admin does not enter shop data; the owner does. The admin only verifies shops and approves notices.
 6. **One shop per account** in v1 (`OneToOneField`). Multi-branch comes later if ever.
 7. **Verification:** every new shop starts unverified ("قيد المراجعة") and an admin marks it "موثّق" from the Django admin.
@@ -30,7 +30,8 @@ The owner of the project (the person this is built for) lives in a small town in
 12. **Three kinds of account** (decided 2026-12-18): **admin** = `is_staff` (the project owner; never pushed to create a shop, lands on the dashboard `/manage/`), **shop owner** = `account_type="owner"` (lands on "متجري"), **regular user** = `account_type="customer"` (lands on home; can post notices, later the used market). Signup asks which one; `?type=owner` preselects owner (all "سجّل متجرك" links use it). Creating a shop turns a customer into an owner (`User.make_owner()`). Redirects go through `accounts.models.home_url_for(user)`; `?next=` still wins.
 13. **Admin works from `/manage/`** (the `panel` app, decided 2026-12-18): a Dallni-styled, mobile-friendly dashboard for the daily work (numbers, verify shops, publish/reject notices). Django's `/admin/` stays for full data editing, themed with `static/css/admin.css` + `templates/admin/base_site.html`. New moderation features go into `panel`, not into Django admin.
 14. **Reviews publish immediately** (decided 2026-12-18): signed-in users rate a shop 1–5 with an optional comment, and rate products 1–5 (stars only). One rating per account per shop/product (posting again edits it). Owners cannot rate their own shop or products. Admin hides abusive reviews from `/manage/reviews/` (hidden reviews are not shown or counted). Reviewers appear by `User.public_name` ("مستخدم دلّني" when no name); **phone numbers are never shown publicly**.
-15. **Scale target: ~30,000 visitors** (people browsing, not shops). Public pages must do filtering, ordering and pagination in the database, never load all shops into Python.
+15. **Craftsmen are a people directory** (decided 2026-12-24): category `craftsman` = a person, not a shop. Their page is name, photo, phone/WhatsApp, exact trade (`Shop.trade`: سبّاك، كهربائي، نجّار…), description, reviews. **No products and no opening hours** (price is agreed by phone); address is optional (the area they work in). On home, choosing "صنايعي" hides "مفتوح دلوقتي" and shows trade chips (`?category=craftsman&trade=plumber`). Photo (`Shop.photo`) is optional for everyone: logo for shops, a round face photo for craftsmen.
+16. **Scale target: ~30,000 visitors** (people browsing, not shops). Public pages must do filtering, ordering and pagination in the database, never load all shops into Python.
 
 ---
 
@@ -53,7 +54,7 @@ python manage.py createsuperuser     # asks for a phone number (the username)
 python manage.py runserver           # http://127.0.0.1:8000/
 ```
 
-Demo shop logins created by `seed_shops`: `01001234567`, `01102345678`, `01203456789`, `01004567890`, `01505678901`, `01006789012`, `01107890123`, `01208901234`, `01009012345`, `01510123456` — password for all: `Dallni@1234`. `seed_shops --reset` deletes and recreates only those seeded accounts (it does not touch the superuser).
+Demo logins created by `seed_shops` (9 shops + 3 craftsmen): `01001234567`, `01102345678`, `01203456789`, `01004567890`, `01505678901`, `01006789012` (carpenter), `01107890123`, `01208901234`, `01009012345`, `01510123456`, `01211223344` (plumber), `01022334455` (electrician) — password for all: `Dallni@1234`. `seed_shops --reset` deletes and recreates only those seeded accounts (it does not touch the superuser).
 
 Environment variables (from the environment or `.env`; see `.env.example`):
 
@@ -120,14 +121,14 @@ templates/
                             product_form.html, product_confirm_delete.html, notices.html
 static/
   css/style.css             all styles + design tokens (top of file)
-  css/fonts.css             @font-face for local Cairo (variable, 3 unicode subsets)
+  css/fonts.css             @font-face for local IBM Plex Sans Arabic (400/500/600 × arabic, latin, latin-ext)
   css/admin.css             Dallni theme for Django admin (maps Django's CSS variables; light only)
   js/upload.js              Arabic "اختار صور" button + previews for image inputs (progressive enhancement)
   fonts/                    woff2 files
   img/favicon.svg
 ```
 
-URLs (names in parentheses): `/manage/` (panel:index), `/manage/shops/` (panel:shops), `/manage/notices/` (panel:notices), `/manage/reviews/` (panel:reviews), `/` (home), `/shop/<pk>/` (shop_detail), `/shop/<pk>/review/` (review_submit, POST), `/shop/<pk>/review/delete/` (review_delete, POST), `/product/<pk>/rate/` (product_rate, POST), `/notices/` (notices), `/accounts/signup/` (signup), `/accounts/login/` (login), `/accounts/logout/` (logout, POST only), `/my/shop/` (my_shop), `/my/shop/create/` (shop_create), `/my/shop/edit/` (shop_edit), `/my/shop/products/new/` (product_create), `/my/shop/products/<pk>/edit/` (product_edit), `/my/shop/products/<pk>/delete/` (product_delete), `/admin/`.
+URLs (names in parentheses): `/manage/` (panel:index), `/manage/shops/` (panel:shops), `/manage/notices/` (panel:notices), `/manage/reviews/` (panel:reviews), `/` (home), `/shop/<pk>/` (shop_detail), `/shop/<pk>/review/` (review_submit, POST), `/shop/<pk>/review/delete/` (review_delete, POST), `/product/<pk>/rate/` (product_rate, POST), `/notices/` (notices, view only), `/notices/new/` (notice_create, login), `/notices/<pk>/` (notice_detail), `/notices/<pk>/like/` (notice_like, POST toggle), `/notices/<pk>/comment/` (notice_comment, POST), `/notices/comments/<pk>/delete/` (notice_comment_delete, POST), `/manage/comments/` (panel:comments), `/notifications/` (notifications, login; opening it marks the shown ones read), `/notifications/read/` (notifications_read_all, POST), `/accounts/signup/` (signup), `/accounts/login/` (login), `/accounts/logout/` (logout, POST only), `/accounts/profile/` (profile: name, avatar, password change; login), `/manage/users/` (panel:users), `/manage/users/<pk>/toggle/` (panel:user_toggle, POST), `/manage/users/<pk>/delete/` (panel:user_delete, confirm page + type the phone), `/my/shop/` (my_shop), `/my/shop/create/` (shop_create), `/my/shop/edit/` (shop_edit), `/my/shop/products/new/` (product_create), `/my/shop/products/<pk>/edit/` (product_edit), `/my/shop/products/<pk>/delete/` (product_delete), `/admin/`.
 
 ---
 
@@ -138,7 +139,8 @@ URLs (names in parentheses): `/manage/` (panel:index), `/manage/shops/` (panel:s
 | --- | --- | --- |
 | `phone` | CharField(20), unique | `USERNAME_FIELD`. Normalized in `save()` and in the manager: Arabic-Indic digits converted, spaces/dashes/`()`/`.` stripped, `+20`/`0020`/`20…` → leading `0`. |
 | `name` | CharField(80), blank | optional display name |
-| `is_active` | Boolean, default True | |
+| `avatar` | ImageField `avatars/`, blank | profile photo, WebP via `process_image` in `ProfileForm`; old file deleted on replace/delete (signals in `accounts/models.py`). Shown everywhere through `partials/avatar.html` (`person`, `size` xs/sm/lg; initial letter when empty) |
+| `is_active` | Boolean, default True | admin disables/enables from `/manage/users/`. Disabled = cannot log in (login says the account is disabled, only when the password is right) and **all their activity is hidden**: `Shop.objects.public()`, `Review.objects.visible()`, and `author__is_active=True` / `user__is_active=True` on notices, comments, replies, likes, product ratings and notifications. Cached counts (`rating_*`, `like_count`, `comment_count`) exclude them; `shops.models.refresh_activity_counts(user)` recomputes after a toggle. Staff still see a disabled owner's shop page. Any new public query must apply the same filter. |
 | `account_type` | CharField(10), choices `customer` مستخدم / `owner` صاحب محل, default `customer` | migration 0003 marks every user who already has a shop as owner; `seed_shops` sets owner |
 | `is_staff` | Boolean, default False | admin access (the "admin" account kind) |
 | `date_joined` | DateTime, default now | |
@@ -154,14 +156,16 @@ Phone rule (`is_valid_egypt_phone`): `^01\d{9}$` (mobile) or `^0[2-9]\d{7,8}$` (
 | `category` | CharField(20), choices | `pharmacy` صيدلية, `restaurant` مطعم, `supermarket` سوبر ماركت, `bakery` مخبز, `cafe` كافيه, `craftsman` صنايعي, `other` أخرى |
 | `phone` | CharField(20) | normalized on save |
 | `whatsapp` | CharField(20), blank | falls back to `phone` in `whatsapp_number` |
-| `address` | CharField(200) | |
+| `trade` | CharField(20), choices `Shop.Trade`, blank | craftsmen only (required for them by `ShopForm.clean`, cleared for shops) |
+| `photo` | ImageField `shops/`, blank | logo or craftsman photo; WebP via `process_image`; old file deleted on replace/delete |
+| `address` | CharField(200), blank | required for shops by the form, optional for craftsmen |
 | `description` | TextField(600), blank | short blurb |
 | `is_verified` | Boolean, default False | set by admin only |
 | `created_at` / `updated_at` | auto | `updated_at` drives "آخر تحديث" |
 | `search_text` | TextField, not editable | `normalize_arabic(name + description + address + category label + product names)`. Rebuilt in `Shop.save()` and by a `post_save`/`post_delete` signal on `Product` (`refresh_search_text()`, which does not touch `updated_at`). On Postgres it has a `pg_trgm` GIN index (`shop_search_trgm_idx`, created in migration 0003). |
 `rating_avg` (Decimal 3,2) / `rating_count`: cached from visible reviews by signals (`refresh_rating`, queryset `update`, does not touch `updated_at`). Same two fields on `Product` from `ProductRating`.
 Indexes: `category`, `is_verified`. Manager `ShopQuerySet`: `with_open_now(now)` annotates `is_open_now` via `Exists` on OpeningHours; `search(q)` requires every normalized word in `search_text`.
-Properties: `whatsapp_number` (international digits: leading `0` → `20`), `tel_link`, `whatsapp_link` (`https://wa.me/<number>`), `hours_map()`, `ordered_hours()` (Saturday-first order), `open_state(now=None)`.
+Properties: `is_craftsman`, `kind_label` (trade label for craftsmen, category label otherwise), `whatsapp_number` (international digits: leading `0` → `20`), `tel_link`, `whatsapp_link` (`https://wa.me/<number>`), `hours_map()`, `ordered_hours()` (Saturday-first order), `open_state(now=None)`.
 
 ### shops.OpeningHours
 | Field | Type | Notes |
@@ -178,6 +182,7 @@ Unique constraint on `(shop, weekday)`. Exactly seven rows are created per shop 
 | `shop` | FK → Shop, related_name `products` | |
 | `name` | CharField(120) | |
 | `price` | DecimalField(10,2), `MinValueValidator(0)` | Egyptian pounds; rendered via `|money` filter |
+| `sale_price` | DecimalField(10,2), null/blank | offer price; must be lower than `price` (`ProductForm.clean`). Properties `on_sale`, `current_price`, `discount_percent` (rounded, min 1), `saving` |
 | `note` | CharField(120), blank | e.g. "بالكيلو" |
 | `image` | ImageField `products/`, blank | WebP via `process_image`; old file deleted on replace/remove/delete (signals) |
 | `created_at` | auto | |
@@ -192,7 +197,13 @@ Unique constraint on `(shop, weekday)`. Exactly seven rows are created per shop 
 | `created_at` | auto | |
 | `approved_at` | DateTime, nullable | set by `NoticeAdmin.save_model` / bulk action / panel |
 | `rejected_at` | DateTime, nullable | set by panel "ارفض"; author still sees it as "اترفض"; approving clears it |
-`is_pending` = not approved and not rejected.
+`like_count` / `comment_count`: cached by signals on `NoticeLike` / `NoticeComment` (visible comments only). `is_pending` = not approved and not rejected; `published_at` = `approved_at or created_at` (shown as "نُشر …"; the feed orders by it).
+
+### shops.NoticeLike / shops.NoticeComment
+`NoticeLike`: `notice` (related_name `likes`), `user`, unique `(notice, user)`; pressing again removes it. `NoticeComment`: `notice` (related_name `comments`), `author`, `body` (500), `is_hidden` (admin), `created_at`; index `notice_comment_idx`. Only approved notices can be liked/commented; comments publish immediately, signed-in users only; authors (and staff) delete their own; admin hides from `/manage/comments/`. Replies: `NoticeComment.parent` (one level, like Facebook): replying to a reply attaches to the top-level comment; the feed preview shows top-level comments only.
+
+### shops.Notification
+`recipient`, `actor` (nullable), `kind` (`like`, `comment`, `reply`, `approved`, `rejected`), `notice`, `comment` (nullable), `is_read`, `created_at`; index `notification_inbox_idx (recipient, is_read, -created_at)`. Always create through `Notification.send()` (never notifies yourself). Sent from views, not signals: like → notice author (unlike deletes the unread one); comment → notice author; reply → everyone in that thread + notice author; panel approve/reject → author (only on a real change). `url` points to the notice/comment anchor (rejected → `/notices/new/`). `core.context_processors.notifications` adds `unread_notifications` (one indexed count) for the header bell.
 
 ### shops.Review
 `shop` (FK, related_name `reviews`), `author` (FK User, related_name `reviews`), `rating` 1–5, `comment` (Text 500, blank), `is_hidden` (admin only), `created_at`, `updated_at`. Unique `(shop, author)`; index `review_shop_idx (shop, is_hidden, -updated_at)`. Shop page lists only reviews with a comment (10 per page, `#reviews`); the star distribution counts all visible ones.
@@ -212,7 +223,7 @@ Index `notice_public_idx` on `(is_approved, -created_at)`.
 - **Design tokens only.** Use the CSS variables at the top of `static/css/style.css` (`--primary`, `--secondary`, `--soft`, `--text`, `--muted`, `--line`, `--radius`, `--tap`). Do not hard-code hex values in templates.
 - **Type, spacing and motion scales** (decided 2026-12-24, design-system phase 1). Font sizes only from the 9 `--fs-*` tokens (`caption` 12, `meta` 13, `ui` 14, `body-sm` 15, `body` 16, `title` 18, `h2` 22, `h1` 28, `display` 36); hierarchy by size and colour, weight 400/700 (600 rarely). Gaps, paddings and margins from `--space-1/2/3/4/5/6/8/12` (4–48px, 4px grid); 2px nudges inside small controls (6px icon gaps, 14px chip padding) stay literal. Transitions use `var(--dur-fast|--dur|--dur-slow) var(--ease)` (120/180/240ms, one curve) and name their properties, never `all`. Shadows: `--shadow-sm`, `--shadow-md` (hover), `--shadow-float` (floating header).
 - **Control sizes** (decided 2026-12-18, the 44px buttons looked too big): buttons look 40px (`--control`), small buttons and chips 34px (`--control-sm`), inputs 44px. The **tap area stays ≥ 44px** (`--tap`) through `.btn::after` / `.chip::after`; any new clickable control smaller than 44px needs the same `::after` (and `position: relative`, and room so an `overflow` parent does not clip it).
-- **Buttons:** `btn--primary` is navy (save, sign in, add product); `btn--call` is green `--primary-btn` (white text 5.5:1) and is used for every call link; `btn--accent` is emerald with navy text, only on navy backgrounds (hero search, header "سجّل متجرك"); secondary actions are `btn--ghost` with a `--line-strong` border. Anything inside the navy header/footer uses `--on-navy` / `--on-navy-2` and a white focus outline.
+- **Buttons:** `btn--primary` (and its alias `btn--accent`) is `--accent-ink` with white text (save, sign in, search, add); `btn--call` is the same green and is used for every call link; secondary actions are `btn--ghost` with a `--line-strong` border. Header, hero and footer are white with hairlines; there is no dark chrome any more.
 - **Mobile-first.** Base styles target a 390px viewport; the two breakpoints are 560px and 860px. The shop list becomes two columns at 860px.
 - **Inline SVG icons** come from `{% include "partials/icons.html" with name="phone" %}`. Add new icons there, never external icon fonts.
 - **Server-rendered forms** with manual field loops (label + widget + hint + errors), no third-party form styling.
@@ -240,7 +251,14 @@ Index `notice_public_idx` on `(is_approved, -created_at)`.
 - Admin dashboard `/manage/` (2026-12-18) and Dallni-themed Django admin.
 - Phase 4 polish (2026-12-24): notices show the author (avatar initial + name + date) above the title, and a logged-out invite card with an icon; login/signup have the brand mark and icons on the account-type choices; "متجري" has the category tile and a 3-number summary (status, rating, products); the shop form's save/cancel bar is sticky at the bottom under 860px (`.form-actions--sticky`) and closed days fade their time inputs (`:has`).
 - Shop page redesign + reviews (2026-12-18): hero (name, seal, rating line, address, status, call/WhatsApp), products with per-product stars and "قيّم المنتج" (`<details>`, no JS), sticky side column with contact + hours on ≥860px, reviews block (average, star distribution with `<progress>`, compose/edit/delete own review, paginated comments). Rating shown on home cards. `seed_shops` adds 9 demo reviews. Phase 3 (2026-12-24): category icon tile next to the shop name; under 860px the hero call/WhatsApp buttons are hidden and `.action-bar` (last child of `.shop-page`, `position: sticky; bottom: 0`, no JS) keeps them at the bottom of the screen; the hours table starts with today (rotated in `shop_detail`, labelled "النهاردة (اليوم)"). 64 tests passing.
-- Seed command with 10 believable shops, 37 products, 3 notices.
+- Error pages (2026-12-24): `templates/404.html`, `403.html`, `400.html`, `500.html` extend `errors/base_error.html` (Dallni layout, Arabic; shown only when `DEBUG=0`; 500 renders without context, so keep it free of request/user data). `CSRF_FAILURE_VIEW = core.views.csrf_failure`: a stale token (login in another tab, back button) redirects to the same-host referer with a warning message so the form reloads with a fresh token; no cookie or no safe referer → `errors/csrf.html` (403). Works in DEBUG too.
+- Craftsmen directory (2026-12-24): see decision 15. Shop form toggles trade/hours with CSS `:has` on the category select (no JS); the server ignores the hours formset for craftsmen and deletes their hours rows; `product_create` redirects craftsmen back. Partial `partials/shop_avatar.html` (photo or category icon) is used on cards, the shop page and متجري.
+- Product cards + offers (2026-12-24): the shop page shows products as cards (`.product-grid` / `.product-card`: photo or category placeholder, name, note, price, rating, "قيّم المنتج"); one column with the photo beside the text under 560px, two columns above. An owner sets "سعر العرض" in the product form; the card then shows a red "خصم N%" badge (`<bdi dir="ltr">` so the % stays after the number), the sale price in red, the old price struck through and "وفّر X ج.م". Offers are listed first; "متجري" shows the offer in the product table. `seed_shops` adds 3 demo offers (`SALES`).
+- Notices as posts (2026-12-24): `/notices/` is view only: each notice is a post card (`partials/notice_post.html`: author avatar + name, "نُشر" date, title linking to its page, body, photos, likes/comments counts, "أعجبني" toggle + "علّق", the last 2 comments). `/notices/<pk>/` shows the full post and paginated comments (`partials/notice_comment.html`, bubbles) with the comment form for signed-in users. Writing moved to `/notices/new/` ("أضف إعلان" in the header, icon only under 420px), which also lists the author's pending/rejected notices. Rate limits: likes 300/user/day, comments 30/user/day.
+- Notifications + replies (2026-12-24): bell in the header for signed-in users with a red unread count (+9 cap), `/notifications/` inbox (new ones highlighted, "علّم الكل كمقروء"), "رد" under each comment on the notice page (`<details>`, no JS), "صاحب الإعلان" label on the author's comments, linked comment highlighted via `:target`. Under 420px the header tightens its spacing to fit the bell.
+- Comment composer (2026-12-24): comment and reply boxes are `.composer` (rounded input that grows with `field-sizing: content`, round send button); "رد" opens the reply box on its own row and turns into "إلغاء".
+- Profiles + account admin (2026-12-24): header shows, for signed-in users, the bell and an account menu (`details.usermenu`, closed by `static/js/menu.js` on outside click/Esc; works without JS) with avatar + name and links to profile, panel/accounts (staff), my shop (owners) or "افتح صفحة لمحلك", notifications, my notices, noticeboard and logout. `/manage/users/` lists non-staff accounts (filters all/owners/customers/disabled, search), "عطّل/فعّل" and "احذف" (permanent, cascades shop, products, notices, comments, reviews, likes and image files; needs the phone typed). Staff/superuser accounts are never managed there.
+- Seed command with 9 believable shops, 3 craftsmen, products, 3 notices.
 - Self-hosted fonts, favicon, `.gitignore`, `.env.example`, `requirements.txt`, Arabic README for Windows.
 - Structural cleanup (2026-12-18): git repo, Django 6.1.4, Supabase-ready settings, WhiteNoise, production security settings, Arabic-normalized search, DB-side "open now" filter and ordering, pagination (home + notices), rate limiting, non-negative prices, RLS lockdown, 27 tests passing. Verified on SQLite and in `DEBUG=0` with `collectstatic` + `check --deploy`; **not yet run against a real Supabase database.**
 - Verified end to end in a real browser: signup → shop creation → product → public page → search/filter → admin approval → public notice. Screenshots exist outside the repo (not shipped in the zip).

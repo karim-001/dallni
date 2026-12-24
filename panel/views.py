@@ -13,7 +13,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from accounts.models import User
-from shops.models import Notice, Review, Shop
+from shops.models import Notice, NoticeComment, Notification, Review, Shop, refresh_activity_counts
 from shops.views import _page
 
 staff_required = staff_member_required(login_url="login")
@@ -146,6 +146,8 @@ def notices(request):
 def notice_approve(request, pk):
     notice = get_object_or_404(Notice, pk=pk)
     Notice.objects.filter(pk=pk).update(is_approved=True, approved_at=timezone.now(), rejected_at=None)
+    if not notice.is_approved:
+        Notification.send(notice.author, Notification.Kind.APPROVED, notice)
     messages.success(request, f"اتنشر إعلان «{notice.title}».")
     return _back(request, "panel:notices")
 
@@ -155,6 +157,8 @@ def notice_approve(request, pk):
 def notice_reject(request, pk):
     notice = get_object_or_404(Notice, pk=pk)
     Notice.objects.filter(pk=pk).update(is_approved=False, approved_at=None, rejected_at=timezone.now())
+    if notice.rejected_at is None:
+        Notification.send(notice.author, Notification.Kind.REJECTED, notice)
     messages.success(request, f"اترفض إعلان «{notice.title}». صاحبه هيشوفه مرفوض.")
     return _back(request, "panel:notices")
 
@@ -197,3 +201,118 @@ def review_hide(request, pk):
     else:
         messages.success(request, "التقييم رجع ظاهر.")
     return _back(request, "panel:reviews")
+
+
+COMMENT_FILTERS = {
+    "recent": ("الأحدث", Q(is_hidden=False)),
+    "hidden": ("مخفي", Q(is_hidden=True)),
+}
+
+
+@staff_required
+def comments(request):
+    """تعليقات الإعلانات بتنشر على طول؛ هنا الإدارة تخفي المسيء منها."""
+    status = request.GET.get("status", "recent")
+    if status not in COMMENT_FILTERS:
+        status = "recent"
+    qs = (
+        NoticeComment.objects.filter(COMMENT_FILTERS[status][1])
+        .select_related("author", "notice")
+        .order_by("-created_at")
+    )
+    context = {
+        **_tabs(request, "comments"),
+        "page": _page(request, qs),
+        "status": status,
+        "filters": [(key, label) for key, (label, _) in COMMENT_FILTERS.items()],
+    }
+    return render(request, "panel/comments.html", context)
+
+
+@staff_required
+@require_POST
+def comment_hide(request, pk):
+    comment = get_object_or_404(NoticeComment, pk=pk)
+    comment.is_hidden = request.POST.get("hide") == "1"
+    comment.save(update_fields=["is_hidden"])  # الإشارة بتعيد حساب عدد تعليقات الإعلان
+    messages.success(request, "اتخفى التعليق." if comment.is_hidden else "التعليق رجع ظاهر.")
+    return _back(request, "panel:comments")
+
+
+USER_FILTERS = {
+    "all": ("الكل", Q(is_staff=False)),
+    "owners": ("أصحاب المحلات", Q(is_staff=False, account_type=User.AccountType.OWNER)),
+    "customers": ("مستخدمين", Q(is_staff=False, account_type=User.AccountType.CUSTOMER)),
+    "disabled": ("متعطّلة", Q(is_staff=False, is_active=False)),
+}
+
+
+@staff_required
+def users(request):
+    """الحسابات: تعطيل وتفعيل وحذف. حسابات الإدارة مش بتظهر هنا (بتتدار من /admin/)."""
+    status = request.GET.get("status", "all")
+    if status not in USER_FILTERS:
+        status = "all"
+    query = (request.GET.get("q") or "").strip()[:100]
+    qs = User.objects.filter(USER_FILTERS[status][1]).select_related("shop")
+    if query:
+        qs = qs.filter(Q(phone__contains=query) | Q(name__icontains=query) | Q(shop__name__icontains=query))
+    qs = qs.annotate(
+        notice_total=Count("notices", distinct=True),
+        comment_total=Count("notice_comments", distinct=True),
+        review_total=Count("reviews", distinct=True),
+    ).order_by("is_active", "-date_joined")
+    context = {
+        **_tabs(request, "users"),
+        "page": _page(request, qs),
+        "status": status,
+        "query": query,
+        "filters": [(key, label) for key, (label, _) in USER_FILTERS.items()],
+    }
+    return render(request, "panel/users.html", context)
+
+
+def _managed_user(request, pk):
+    """الحساب اللي الإدارة تقدر تتحكم فيه: مش حساب إدارة، ومش حسابك انت."""
+    return get_object_or_404(User, pk=pk, is_staff=False, is_superuser=False)
+
+
+@staff_required
+@require_POST
+def user_toggle(request, pk):
+    user = _managed_user(request, pk)
+    user.is_active = request.POST.get("active") == "1"
+    user.save(update_fields=["is_active"])
+    refresh_activity_counts(user)  # المتوسطات وعدد الإعجابات والتعليقات من غيره (أو معاه تاني)
+    if user.is_active:
+        messages.success(request, f"اتفعّل حساب {user.display_name}، ونشاطه رجع ظاهر.")
+    else:
+        messages.success(request, f"اتعطّل حساب {user.display_name}. مش هيقدر يدخل، ونشاطه اختفى من الموقع.")
+    return _back(request, "panel:users")
+
+
+@staff_required
+def user_delete(request, pk):
+    """حذف نهائي: صفحة تأكيد الأول، وبعدها كل حاجة تخص الحساب بتتمسح."""
+    user = _managed_user(request, pk)
+    if request.method == "POST":
+        if request.POST.get("confirm_phone", "").strip() != user.phone:
+            messages.error(request, "اكتب رقم الموبايل صح عشان تأكّد الحذف.")
+            return redirect("panel:user_delete", pk=user.pk)
+        name = user.display_name
+        user.delete()  # بيمسح محله ومنتجاته وإعلاناته وتعليقاته وتقييماته وصوره
+        messages.success(request, f"اتمسح حساب {name} نهائيًا بكل نشاطه.")
+        return redirect("panel:users")
+    shop = getattr(user, "shop", None)
+    context = {
+        **_tabs(request, "users"),
+        "target": user,
+        "shop": shop,
+        "counts": {
+            "notices": user.notices.count(),
+            "comments": user.notice_comments.count(),
+            "reviews": user.reviews.count(),
+            "products": shop.products.count() if shop else 0,
+        },
+    }
+    return render(request, "panel/user_delete.html", context)

@@ -1,96 +1,28 @@
 {% extends "base.html" %}
-{% load dallni %}
 {% block title %}لوحة الإعلانات — دلّني{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <h1 class="page-head__title">لوحة الإعلانات</h1>
-  <p class="page-head__sub">إعلانات أهل البلد: وظايف، دروس، مفقودات. أي إعلان بيتراجع قبل ما ينشر.</p>
+<div class="page-head page-head--action">
+  <div>
+    <h1 class="page-head__title">لوحة الإعلانات</h1>
+    <p class="page-head__sub">إعلانات أهل البلد: وظايف، دروس، مفقودات. كل إعلان بيتراجع قبل ما ينشر.</p>
+  </div>
+  <a class="btn btn--primary" href="{% url 'notice_create' %}">{% include "partials/icons.html" with name="plus" %}أضف إعلان</a>
 </div>
 
-{% if user.is_authenticated %}
-  <form method="post" enctype="multipart/form-data" class="card form-card">
-    {% csrf_token %}
-    <h2 class="section__title mb-12">اكتب إعلانك</h2>
-    {% if form.non_field_errors %}
-      {% for error in form.non_field_errors %}<p class="field__error">{{ error }}</p>{% endfor %}
-    {% endif %}
-    {% for field in form %}
-      <div class="field{% if field.errors %} field--error{% endif %}">
-        <label class="field__label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="req">*</span>{% endif %}</label>
-        {{ field }}
-        {% if field.help_text %}<p class="field__hint">{{ field.help_text }}</p>{% endif %}
-        {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
-      </div>
+{% if approved.object_list %}
+  <div class="feed">
+    {% for notice in approved.object_list %}
+      {% include "partials/notice_post.html" %}
     {% endfor %}
-    <div class="form-actions">
-      <button class="btn btn--primary" type="submit">أرسل الإعلان للمراجعة</button>
-    </div>
-    <p class="field__hint mt-12">الإعلان مش بينشر على طول: بيفضل "قيد المراجعة" لحد ما الإدارة تعتمده.</p>
-  </form>
-
-  {% if mine %}
-    <section class="section">
-      <div class="section__head"><h2 class="section__title">إعلاناتك اللي لسه ما اتنشرتش</h2></div>
-      <div class="notices">
-        {% for notice in mine %}
-          <article class="notice">
-            <div class="notice__head">
-              <h3 class="notice__title">{{ notice.title }}</h3>
-              {% if notice.rejected_at %}
-                <span class="badge badge--rejected">اترفض</span>
-              {% else %}
-                <span class="badge badge--pending">قيد المراجعة</span>
-              {% endif %}
-            </div>
-            <p class="notice__body">{{ notice.body }}</p>
-            {% include "partials/notice_images.html" %}
-            <p class="notice__meta">أرسلت {{ notice.created_at|ar_datetime }}</p>
-          </article>
-        {% endfor %}
-      </div>
-    </section>
-  {% endif %}
+  </div>
+  {% include "partials/pager.html" with page=approved %}
 {% else %}
-  <div class="card form-card invite">
-    <span class="invite__icon" aria-hidden="true">{% include "partials/icons.html" with name="megaphone" %}</span>
-    <div class="invite__text">
-      <p class="strong">عايز تنشر إعلان؟</p>
-      <p class="small muted mt-4">الإعلانات بتتنشر من حسابات مسجلة، عشان نعرف مين صاحب الإعلان.</p>
-    </div>
-    <div class="form-actions invite__actions">
-      <a class="btn btn--primary" href="{% url 'login' %}?next={% url 'notices' %}">سجّل دخول</a>
-      <a class="btn btn--ghost" href="{% url 'signup' %}">حساب جديد</a>
-    </div>
+  <div class="empty">
+    <div class="empty__icon">{% include "partials/icons.html" with name="megaphone" %}</div>
+    <p class="empty__title">مفيش إعلانات منشورة دلوقتي</p>
+    <p class="empty__text">أول ما الإدارة تعتمد إعلان، هيظهر هنا.</p>
+    <a class="btn btn--ghost" href="{% url 'notice_create' %}">انشر أول إعلان</a>
   </div>
 {% endif %}
-
-<section class="section">
-  <div class="section__head"><h2 class="section__title">الإعلانات المنشورة</h2></div>
-  {% if approved %}
-    <div class="notices">
-      {% for notice in approved %}
-        <article class="notice">
-          <div class="notice__author">
-            <span class="review__avatar" aria-hidden="true">{{ notice.author.public_name|first }}</span>
-            <div>
-              <p class="notice__name">{{ notice.author.public_name }}</p>
-              <p class="notice__meta">{{ notice.created_at|ar_datetime }}</p>
-            </div>
-          </div>
-          <h3 class="notice__title">{{ notice.title }}</h3>
-          <p class="notice__body">{{ notice.body }}</p>
-          {% include "partials/notice_images.html" %}
-        </article>
-      {% endfor %}
-    </div>
-    {% include "partials/pager.html" with page=approved %}
-  {% else %}
-    <div class="empty">
-      <div class="empty__icon">{% include "partials/icons.html" with name="megaphone" %}</div>
-      <p class="empty__title">مفيش إعلانات منشورة دلوقتي</p>
-      <p class="empty__text">أول ما الإدارة تعتمد إعلان، هيظهر هنا.</p>
-    </div>
-  {% endif %}
-</section>
 {% endblock %}

@@ -1,4 +1,4 @@
-"""بيانات تجريبية: 10 محلات بحساباتها ومنتجاتها، عشان الموقع يبقى مليان من أول تشغيل."""
+"""بيانات تجريبية: 12 محل وصنايعي بحساباتها ومنتجاتها، عشان الموقع يبقى مليان من أول تشغيل."""
 from datetime import time
 
 from django.core.management.base import BaseCommand
@@ -114,21 +114,42 @@ SHOPS = [
     {
         "owner_name": "رجب عبد الله",
         "owner_phone": "01006789012",
-        "name": "ورشة عم رجب للنجارة",
+        "name": "رجب عبد الله",
         "category": Shop.Category.CRAFTSMAN,
+        "trade": Shop.Trade.CARPENTER,
         "phone": "01006789012",
         "whatsapp": "01006789012",
         "address": "شارع الورش، آخر البلد",
-        "description": "نجارة موبيليا وأبواب ومطابخ. شغل بضمان سنة، ومعاينة البيت ببلاش.",
+        "description": "نجارة موبيليا وأبواب ومطابخ. معاينة البيت ببلاش.",
         "verified": False,
-        "open": time(9, 0),
-        "close": time(18, 0),
-        "closed_days": [4],
-        "products": [
-            ("باب خشب موسكي", "4500", "مقاس 90 سم"),
-            ("مطبخ ألوميتال 3 متر", "12000", "السعر يبدأ من"),
-            ("تصليح كرسي", "150", ""),
-        ],
+        "products": [],
+    },
+    # الصنايعية: من غير منتجات ولا مواعيد (السعر بالاتفاق)
+    {
+        "owner_name": "سعيد فتحي",
+        "owner_phone": "01211223344",
+        "name": "سعيد فتحي",
+        "category": Shop.Category.CRAFTSMAN,
+        "trade": Shop.Trade.PLUMBER,
+        "phone": "01211223344",
+        "whatsapp": "",
+        "address": "",
+        "description": "تأسيس وصيانة سباكة، تركيب سخانات وخلاطات، وكشف تسريب المياه.",
+        "verified": True,
+        "products": [],
+    },
+    {
+        "owner_name": "محمود الشافعي",
+        "owner_phone": "01022334455",
+        "name": "محمود الشافعي",
+        "category": Shop.Category.CRAFTSMAN,
+        "trade": Shop.Trade.ELECTRICIAN,
+        "phone": "01022334455",
+        "whatsapp": "01022334455",
+        "address": "حي المحطة",
+        "description": "تأسيس كهربا للشقق، تركيب نجف ولوحات، وتصليح أعطال سريع.",
+        "verified": False,
+        "products": [],
     },
     {
         "owner_name": "نادية صبري",
@@ -221,6 +242,14 @@ REVIEWS = [
     ("01208901234", "01102345678", 5, "الكشري ده طعم زمان. الطبق الكبير يكفي اتنين."),
     ("01208901234", "01510123456", 3, "الطعم حلو بس المكان محتاج تهوية أحسن."),
     ("01004567890", "01203456789", 5, "العيش سخن كل يوم الصبح، والفينو طري."),
+    ("01211223344", "01001234567", 5, "جه في نفس اليوم وصلّح التسريب، وسعره معقول."),
+]
+
+# عروض تجريبية: (رقم صاحب المحل، اسم المنتج، السعر بعد الخصم)
+SALES = [
+    ("01203456789", "زيت عباد الشمس 1 لتر", "68"),
+    ("01203456789", "سكر 1 كجم", "29"),
+    ("01102345678", "كباب لحم", "160"),
 ]
 
 NOTICES = [
@@ -231,7 +260,7 @@ NOTICES = [
 
 
 class Command(BaseCommand):
-    help = "ينشئ بيانات تجريبية: 10 محلات بمنتجاتها ومواعيدها، و3 إعلانات في لوحة الإعلانات."
+    help = "ينشئ بيانات تجريبية: 9 محلات بمنتجاتها ومواعيدها و3 صنايعية، و3 إعلانات في لوحة الإعلانات."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -265,6 +294,7 @@ class Command(BaseCommand):
                 defaults={
                     "name": data["name"],
                     "category": data["category"],
+                    "trade": data.get("trade", ""),
                     "phone": data["phone"],
                     "whatsapp": data["whatsapp"],
                     "address": data["address"],
@@ -275,6 +305,7 @@ class Command(BaseCommand):
             if not shop_created:
                 shop.name = data["name"]
                 shop.category = data["category"]
+                shop.trade = data.get("trade", "")
                 shop.phone = data["phone"]
                 shop.whatsapp = data["whatsapp"]
                 shop.address = data["address"]
@@ -283,6 +314,12 @@ class Command(BaseCommand):
                 shop.save()
             else:
                 created_shops += 1
+
+            if shop.is_craftsman:
+                # الصنايعي مالوش مواعيد ولا منتجات
+                shop.hours.all().delete()
+                shop.products.all().delete()
+                continue
 
             for weekday in range(7):
                 if weekday in data["closed_days"]:
@@ -301,6 +338,9 @@ class Command(BaseCommand):
                 Product.objects.get_or_create(
                     shop=shop, name=name, defaults={"price": price, "note": note}
                 )
+
+        for shop_phone, product_name, sale_price in SALES:
+            Product.objects.filter(shop__owner__phone=shop_phone, name=product_name).update(sale_price=sale_price)
 
         for title, body, approved, author_phone in NOTICES:
             author = User.objects.filter(phone=author_phone).first()

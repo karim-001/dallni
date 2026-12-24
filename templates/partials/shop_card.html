@@ -1,7 +1,7 @@
 {% load dallni %}
 {# الكارت كله بيفتح صفحة المحل (لينك الاسم ممدود على الكارت)، وزرار الاتصال والتقييم فوقه #}
 <li class="card shop-card">
-  <span class="shop-card__icon" aria-hidden="true">{% with icon="cat-"|add:shop.category %}{% include "partials/icons.html" with name=icon %}{% endwith %}</span>
+  {% include "partials/shop_avatar.html" with cls="shop-card__icon" %}
 
   <div class="shop-card__body">
     <div class="shop-card__top">
@@ -14,19 +14,26 @@
     </div>
 
     <p class="shop-card__meta">
-      <span class="tag">{{ shop.get_category_display }}</span>
+      <span class="tag">{{ shop.kind_label }}</span>
+      {% if shop.address %}
       <span class="shop-card__address">
         {% include "partials/icons.html" with name="pin" %}
         <span>{{ shop.address }}</span>
       </span>
+      {% endif %}
     </p>
 
     <div class="shop-card__foot">
+      {% if shop.is_craftsman %}
+        {# الصنايعي مالوش مواعيد: بيتطلب بالتليفون #}
+        <p class="shop-card__phone">{% include "partials/icons.html" with name="phone" %}<span class="phone-number">{{ shop.phone }}</span></p>
+      {% else %}
       <p class="status {% if state.is_open %}status--open{% else %}status--closed{% endif %}">
         <span class="status__dot"></span>
         {{ state.label }}
         <span class="status__detail">· {{ state.detail }}</span>
       </p>
+      {% endif %}
       <a class="btn btn--call-soft shop-card__call" href="{{ shop.tel_link }}" title="اتصل" aria-label="اتصل بـ {{ shop.name }}">
         {% include "partials/icons.html" with name="phone" %}
       </a>
